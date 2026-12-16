@@ -5,7 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../services/app_preferences.dart';
 import 'language_screen.dart';
 import 'onboarding_screen.dart';
-import 'auth_screen.dart';
+import 'auth/auth_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   final Function(Locale) onLanguageChanged;

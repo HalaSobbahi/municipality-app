@@ -1,7 +1,8 @@
+
 import 'package:flutter/material.dart';
 
 import '../services/app_preferences.dart';
-import 'auth_screen.dart';
+import 'auth/auth_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -53,7 +54,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ];
 
 
-
 Future<void> finishOnboarding() async {
   if (isFinishing) return;
 
@@ -90,7 +90,6 @@ Future<void> finishOnboarding() async {
     );
   }
 }
-
 
 
   void nextPage() {
