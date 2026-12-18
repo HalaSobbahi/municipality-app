@@ -1,54 +1,60 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_native_splash/flutter_native_splash.dart';
 
 import 'screens/splash_screen.dart';
 import 'services/app_preferences.dart';
 
-void main() {
-  WidgetsFlutterBinding.ensureInitialized();
-  runApp(const MyApp());
+Future<void> main() async {
+  WidgetsBinding widgetsBinding =
+      WidgetsFlutterBinding.ensureInitialized();
+
+  // Keep the native splash visible while initializing.
+  FlutterNativeSplash.preserve(
+    widgetsBinding: widgetsBinding,
+  );
+
+  // Load saved language before displaying Flutter UI.
+  String? savedLanguage;
+
+  try {
+    savedLanguage = await AppPreferences.getLanguage();
+  } catch (e) {
+    debugPrint('Error loading saved language: $e');
+  }
+
+  final initialLocale =
+      (savedLanguage == 'en' || savedLanguage == 'ar')
+          ? Locale(savedLanguage!)
+          : const Locale('en');
+
+  runApp(MyApp(initialLocale: initialLocale));
+
+  // Remove native splash after Flutter starts.
+  FlutterNativeSplash.remove();
 }
 
 class MyApp extends StatefulWidget {
-  const MyApp({super.key});
+  final Locale initialLocale;
+
+  const MyApp({
+    super.key,
+    required this.initialLocale,
+  });
 
   @override
   State<MyApp> createState() => _MyAppState();
 }
 
 class _MyAppState extends State<MyApp> {
-  Locale _locale = const Locale('en');
-
-  bool _isInitializing = true;
+  late Locale _locale;
 
   @override
   void initState() {
     super.initState();
-    loadSavedLanguage();
+    _locale = widget.initialLocale;
   }
-
-Future<void> loadSavedLanguage() async {
-  try {
-    final savedLanguage = await AppPreferences.getLanguage();
-
-    if (!mounted) return;
-
-    setState(() {
-      if (savedLanguage == 'en' || savedLanguage == 'ar') {
-        _locale = Locale(savedLanguage!);
-      }
-
-      _isInitializing = false;
-    });
-  } catch (e) {
-    if (!mounted) return;
-
-    setState(() {
-      _isInitializing = false;
-    });
-  }
-}
 
   void changeLanguage(Locale locale) {
     setState(() {
@@ -60,7 +66,6 @@ Future<void> loadSavedLanguage() async {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-
       locale: _locale,
 
       supportedLocales: const [
@@ -74,15 +79,9 @@ Future<void> loadSavedLanguage() async {
         GlobalCupertinoLocalizations.delegate,
       ],
 
-      home: _isInitializing
-          ? const Scaffold(
-              body: Center(
-                child: CircularProgressIndicator(),
-              ),
-            )
-          : SplashScreen(
-              onLanguageChanged: changeLanguage,
-            ),
+      home: SplashScreen(
+        onLanguageChanged: changeLanguage,
+      ),
     );
   }
 }
