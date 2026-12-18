@@ -1,8 +1,8 @@
 
 import 'package:flutter/material.dart';
+
 import '../../services/app_preferences.dart';
-import 'signup_screen.dart';
-import 'login_screen.dart';
+import '../main_navigation_screen.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -25,14 +25,32 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> loadLanguage() async {
-    final savedLanguage = await AppPreferences.getLanguage();
+    try {
+      final savedLanguage = await AppPreferences.getLanguage();
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    setState(() {
-      _language = savedLanguage ?? 'en';
-      _isLoading = false;
-    });
+      setState(() {
+        _language = savedLanguage ?? 'en';
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+      });
+    }
+  }
+
+  // Temporary navigation until authentication is implemented.
+  void goToHome() {
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const MainNavigationScreen(),
+      ),
+    );
   }
 
   @override
@@ -43,10 +61,13 @@ class _AuthScreenState extends State<AuthScreen> {
       backgroundColor: backgroundColor,
       body: SafeArea(
         child: _isLoading
-            ? const Center(child: CircularProgressIndicator())
+            ? const Center(
+                child: CircularProgressIndicator(),
+              )
             : Directionality(
-                textDirection:
-                    isArabic ? TextDirection.rtl : TextDirection.ltr,
+                textDirection: isArabic
+                    ? TextDirection.rtl
+                    : TextDirection.ltr,
                 child: Padding(
                   padding: const EdgeInsets.all(30),
                   child: Column(
@@ -61,9 +82,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       const SizedBox(height: 30),
 
                       Text(
-                        isArabic
-                            ? 'مرحباً بكم في كفردينس'
-                            : 'Welcome to Kafardines',
+                        isArabic ? 'مرحباً بكم' : 'Welcome',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 28,
@@ -87,6 +106,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
                       const SizedBox(height: 50),
 
+                      // Create Account Button
                       SizedBox(
                         width: double.infinity,
                         height: 55,
@@ -95,40 +115,33 @@ class _AuthScreenState extends State<AuthScreen> {
                             backgroundColor: primaryColor,
                             foregroundColor: Colors.white,
                           ),
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => const SignupScreen(),
-                              ),
-                            );
-                          },
+                          onPressed: goToHome,
                           child: Text(
-                            isArabic ? 'إنشاء حساب' : 'Create Account',
+                            isArabic
+                                ? 'إنشاء حساب'
+                                : 'Create Account',
                           ),
                         ),
                       ),
 
                       const SizedBox(height: 15),
 
+                      // Log In Button
                       SizedBox(
                         width: double.infinity,
                         height: 55,
                         child: OutlinedButton(
                           style: OutlinedButton.styleFrom(
                             foregroundColor: primaryColor,
-                            side: BorderSide(color: primaryColor),
+                            side: BorderSide(
+                              color: primaryColor,
+                            ),
                           ),
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => const LoginScreen(),
-                              ),
-                            );
-                          },
+                          onPressed: goToHome,
                           child: Text(
-                            isArabic ? 'تسجيل الدخول' : 'Log In',
+                            isArabic
+                                ? 'تسجيل الدخول'
+                                : 'Log In',
                           ),
                         ),
                       ),

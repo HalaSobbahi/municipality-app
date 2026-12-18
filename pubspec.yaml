@@ -19,7 +19,11 @@ dependencies:
   google_fonts: ^8.2.1
   shared_preferences: ^2.5.6
   flutter_launcher_icons: ^0.14.4
-
+  
+fonts:
+  - family: DiwaniBent
+    fonts:
+      - asset: assets/fonts/DiwaniBent.ttf
 dev_dependencies:
   flutter_test:
     sdk: flutter

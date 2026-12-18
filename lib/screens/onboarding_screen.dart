@@ -131,32 +131,21 @@ Future<void> finishOnboarding() async {
             children: [
 
               // Top section
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Kafardines',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: primaryColor,
-                    ),
-                  ),
-
-                  TextButton(
-                    onPressed: isFinishing
-                        ? null
-                        : finishOnboarding,
-                    child: Text(
-                      isArabic ? 'تخطّي' : 'Skip',
-                      style: TextStyle(
-                        color: primaryColor,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+         Row(
+  mainAxisAlignment: MainAxisAlignment.end,
+  children: [
+    TextButton(
+      onPressed: isFinishing ? null : finishOnboarding,
+      child: Text(
+        isArabic ? 'تخطّي' : 'Skip',
+        style: TextStyle(
+          color: primaryColor,
+          fontSize: 16,
+        ),
+      ),
+    ),
+  ],
+),
 
               const SizedBox(height: 20),
 
