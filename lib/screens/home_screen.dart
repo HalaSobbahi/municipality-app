@@ -191,7 +191,7 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
                 const Padding(
-                  padding: EdgeInsetsDirectional.only(end: 25),
+                  padding: EdgeInsetsDirectional.only(end: 4),
                   child: ActivePulseIndicator(),
                 ),
               ],
@@ -211,15 +211,15 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(width: 15),
               Expanded(
                 child: Text(
-                  isArabic
-                      ? 'غداً: القطاع الجنوبي (06:00 - 14:00)'
-                      : 'Tomorrow: South Sector (06:00 - 14:00)',
-                  style: const TextStyle(
-                    fontSize: 17,
-                    color: primaryColor,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
+  isArabic
+      ? 'غداً: القطاع الجنوبي (06:00 ص - 02:00 م)'
+      : 'Tomorrow: South Sector (06:00 AM - 02:00 PM)',
+  style: const TextStyle(
+    fontSize: 14,
+    color: primaryColor,
+    fontWeight: FontWeight.w400,
+  ),
+),
               ),
             ],
           ),
