@@ -326,7 +326,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
               ),
               Switch(
                 value: includeLocation,
-                activeColor: primaryColor,
+                activeThumbColor: primaryColor,
                 onChanged: (value) {
                   setState(() {
                     includeLocation = value;

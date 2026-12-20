@@ -20,6 +20,7 @@ class _SignupScreenState extends State<SignupScreen> {
   static const Color backgroundColor = Color(0xFFE6F4EE);
 
   final nameController = TextEditingController();
+  final phoneController = TextEditingController();
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
   final confirmPasswordController = TextEditingController();
@@ -89,6 +90,7 @@ class _SignupScreenState extends State<SignupScreen> {
     required TextEditingController controller,
     IconData? icon,
     bool isEmail = false,
+    bool isPhone = false,
     bool isPassword = false,
     bool isConfirmPassword = false,
   }) {
@@ -111,9 +113,13 @@ class _SignupScreenState extends State<SignupScreen> {
         obscureText: obscureText,
         keyboardType: isEmail
             ? TextInputType.emailAddress
-            : TextInputType.text,
-        textDirection: isEmail ? TextDirection.ltr : null,
-        autocorrect: !isEmail && !isPassword,
+            : isPhone
+                ? TextInputType.phone
+                : TextInputType.text,
+        textDirection: isEmail || isPhone
+            ? TextDirection.ltr
+            : null,
+        autocorrect: !isEmail && !isPassword && !isPhone,
         decoration: InputDecoration(
           labelText: label,
           prefixIcon: icon != null ? Icon(icon) : null,
@@ -144,7 +150,7 @@ class _SignupScreenState extends State<SignupScreen> {
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(14),
             borderSide: BorderSide(
-              color: primaryColor.withOpacity(0.20),
+              color: primaryColor.withValues(alpha: 0.20),
             ),
           ),
           focusedBorder: OutlineInputBorder(
@@ -168,6 +174,19 @@ class _SignupScreenState extends State<SignupScreen> {
             return isArabic
                 ? 'يرجى إدخال بريد إلكتروني صحيح'
                 : 'Enter a valid email address';
+          }
+
+          if (isPhone) {
+            final digits = value.replaceAll(
+              RegExp(r'[^0-9]'),
+              '',
+            );
+
+            if (digits.length < 8 || digits.length > 15) {
+              return isArabic
+                  ? 'يرجى إدخال رقم هاتف صحيح'
+                  : 'Enter a valid phone number';
+            }
           }
 
           if (isPassword && value.length < 8) {
@@ -227,7 +246,7 @@ class _SignupScreenState extends State<SignupScreen> {
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: primaryColor.withOpacity(0.35),
+                color: primaryColor.withValues(alpha: 0.35),
                 width: 1.2,
               ),
             ),
@@ -322,10 +341,10 @@ class _SignupScreenState extends State<SignupScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: primaryColor.withOpacity(0.08),
+        color: primaryColor.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: primaryColor.withOpacity(0.12),
+          color: primaryColor.withValues(alpha: 0.12),
         ),
       ),
       child: Row(
@@ -456,6 +475,7 @@ class _SignupScreenState extends State<SignupScreen> {
   @override
   void dispose() {
     nameController.dispose();
+    phoneController.dispose();
     emailController.dispose();
     passwordController.dispose();
     confirmPasswordController.dispose();
@@ -534,6 +554,14 @@ class _SignupScreenState extends State<SignupScreen> {
                         arabicLabel: 'الاسم الكامل',
                         controller: nameController,
                         icon: Icons.person_outline,
+                      ),
+
+                      buildField(
+                        englishLabel: 'Phone Number',
+                        arabicLabel: 'رقم الهاتف',
+                        controller: phoneController,
+                        icon: Icons.phone_outlined,
+                        isPhone: true,
                       ),
 
                       buildField(
