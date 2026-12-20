@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../services/app_preferences.dart';
 import '../main_navigation_screen.dart';
+import 'login_screen.dart';
 import 'signup_screen.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -38,6 +39,8 @@ class _AuthScreenState extends State<AuthScreen> {
         _isLoading = false;
       });
     } catch (e) {
+      debugPrint('Language loading error: $e');
+
       if (!mounted) return;
 
       setState(() {
@@ -46,7 +49,6 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-  // Navigate to Sign Up screen
   void goToSignup() {
     Navigator.push(
       context,
@@ -56,17 +58,17 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
-  // Temporary navigation for Log In
+  // Login must go through LoginScreen so approval is checked.
   void goToLogin() {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => const MainNavigationScreen(),
+        builder: (context) => const LoginScreen(),
       ),
     );
   }
 
-  // Continue as Guest
+  // Guest access does not authenticate the user.
   void goToHome() {
     Navigator.pushReplacement(
       context,
@@ -80,7 +82,6 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: backgroundColor,
-
       body: SafeArea(
         child: _isLoading
             ? const Center(
@@ -91,23 +92,17 @@ class _AuthScreenState extends State<AuthScreen> {
             : Directionality(
                 textDirection:
                     isArabic ? TextDirection.rtl : TextDirection.ltr,
-
                 child: Padding(
                   padding: const EdgeInsets.all(30),
-
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      // Municipality Icon
                       const Icon(
                         Icons.account_balance,
                         size: 90,
                         color: primaryColor,
                       ),
-
                       const SizedBox(height: 30),
-
-                      // Welcome Title
                       Text(
                         isArabic ? 'مرحباً بكم' : 'Welcome',
                         textAlign: TextAlign.center,
@@ -117,10 +112,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           color: primaryColor,
                         ),
                       ),
-
                       const SizedBox(height: 12),
-
-                      // Welcome Description
                       Text(
                         isArabic
                             ? 'انضموا إلى مجتمعنا وابقوا على تواصل مع بلديتكم.'
@@ -131,10 +123,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           color: Colors.black54,
                         ),
                       ),
-
                       const SizedBox(height: 50),
-
-                      // Create Account Button
                       SizedBox(
                         width: double.infinity,
                         height: 55,
@@ -146,13 +135,9 @@ class _AuthScreenState extends State<AuthScreen> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-
                           onPressed: goToSignup,
-
                           child: Text(
-                            isArabic
-                                ? 'إنشاء حساب'
-                                : 'Create Account',
+                            isArabic ? 'إنشاء حساب' : 'Create Account',
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
@@ -160,10 +145,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         ),
                       ),
-
                       const SizedBox(height: 15),
-
-                      // Log In Button
                       SizedBox(
                         width: double.infinity,
                         height: 55,
@@ -178,13 +160,9 @@ class _AuthScreenState extends State<AuthScreen> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-
                           onPressed: goToLogin,
-
                           child: Text(
-                            isArabic
-                                ? 'تسجيل الدخول'
-                                : 'Log In',
+                            isArabic ? 'تسجيل الدخول' : 'Log In',
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
@@ -192,20 +170,14 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         ),
                       ),
-
                       const SizedBox(height: 20),
-
-                      // Continue as Guest Button
                       TextButton(
                         onPressed: goToHome,
                         style: TextButton.styleFrom(
                           foregroundColor: primaryColor,
                         ),
-
                         child: Text(
-                          isArabic
-                              ? 'المتابعة كزائر'
-                              : 'Continue as Guest',
+                          isArabic ? 'المتابعة كزائر' : 'Continue as Guest',
                           style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
