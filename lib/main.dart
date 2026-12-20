@@ -2,7 +2,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/config/supabase_config.dart';
 import 'services/app_preferences.dart';
 import 'screens/language_screen.dart';
 import 'screens/onboarding_screen.dart';
@@ -11,9 +13,15 @@ import 'screens/auth/auth_screen.dart';
 Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
 
-  // Keep the native splash visible while loading preferences.
+  // Keep the native splash visible during initialization.
   FlutterNativeSplash.preserve(
     widgetsBinding: binding,
+  );
+
+  // Initialize Supabase before starting the application.
+  await Supabase.initialize(
+    url: SupabaseConfig.supabaseUrl,
+    publishableKey: SupabaseConfig.supabasePublishableKey,
   );
 
   String? savedLanguage;
