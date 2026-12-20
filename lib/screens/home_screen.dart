@@ -1,8 +1,13 @@
+
 import 'package:flutter/material.dart';
-import '/screens/main_navigation_screen.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+  final VoidCallback onReportIssueTap;
+
+  const HomeScreen({
+    super.key,
+    required this.onReportIssueTap,
+  });
 
   static const Color primaryColor = Color(0xFF014A46);
   static const Color backgroundColor = Color(0xFFE6F4EE);
@@ -211,15 +216,15 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(width: 15),
               Expanded(
                 child: Text(
-  isArabic
-      ? 'غداً: القطاع الجنوبي (06:00 ص - 02:00 م)'
-      : 'Tomorrow: South Sector (06:00 AM - 02:00 PM)',
-  style: const TextStyle(
-    fontSize: 14,
-    color: primaryColor,
-    fontWeight: FontWeight.w400,
-  ),
-),
+                  isArabic
+                      ? 'غداً: القطاع الجنوبي (06:00 ص - 02:00 م)'
+                      : 'Tomorrow: South Sector (06:00 AM - 02:00 PM)',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: primaryColor,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
               ),
             ],
           ),
@@ -234,22 +239,24 @@ class HomeScreen extends StatelessWidget {
     required bool isArabic,
     required IconData icon,
     required String title,
+    VoidCallback? onTap,
   }) {
     return Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        onTap: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                isArabic
-                    ? 'سيتم توفير هذه الخدمة قريباً'
-                    : 'This service will be available soon',
-              ),
-              duration: const Duration(seconds: 2),
-            ),
-          );
-        },
+        onTap: onTap ??
+            () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    isArabic
+                        ? 'سيتم توفير هذه الخدمة قريباً'
+                        : 'This service will be available soon',
+                  ),
+                  duration: const Duration(seconds: 2),
+                ),
+              );
+            },
         child: Container(
           height: 115,
           padding: const EdgeInsets.symmetric(
@@ -322,6 +329,7 @@ class HomeScreen extends StatelessWidget {
               isArabic: isArabic,
               icon: Icons.report_problem_rounded,
               title: isArabic ? 'تقديم شكوى' : 'Report Issue',
+              onTap: onReportIssueTap,
             ),
             const SizedBox(width: 12),
             buildQuickActionCard(
@@ -777,6 +785,93 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
+  // Village Gallery Image Card - Image Only
+  Widget buildVillageImageCard({
+    required BuildContext context,
+    required String image,
+  }) {
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => FullScreenImagePage(
+              imagePath: image,
+            ),
+          ),
+        );
+      },
+      child: Container(
+        width: 235,
+        height: 175,
+        margin: const EdgeInsetsDirectional.only(end: 14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: [
+            BoxShadow(
+              color: primaryColor.withValues(alpha: 0.06),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Image.asset(
+          image,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) {
+            return Container(
+              color: backgroundColor,
+              child: const Center(
+                child: Icon(
+                  Icons.image_rounded,
+                  size: 45,
+                  color: primaryColor,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  // Village Gallery Section
+  Widget buildVillageGallery(BuildContext context, bool isArabic) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        buildSectionHeader(
+          context: context,
+          isArabic: isArabic,
+          title: isArabic ? 'صور من البلدة' : 'Village Gallery',
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 175,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              buildVillageImageCard(
+                context: context,
+                image: 'assets/images/1.jpeg',
+              ),
+              buildVillageImageCard(
+                context: context,
+                image: 'assets/images/2.jpeg',
+              ),
+              buildVillageImageCard(
+                context: context,
+                image: 'assets/images/3.jpeg',
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   // Infrastructure & Community Section
   Widget buildInfrastructureSection(
     BuildContext context,
@@ -813,7 +908,6 @@ class HomeScreen extends StatelessWidget {
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    // Centered Logo
                     Image.asset(
                       'assets/images/logo.png',
                       width: 110,
@@ -821,7 +915,7 @@ class HomeScreen extends StatelessWidget {
                       fit: BoxFit.contain,
                     ),
 
-                    // Small Notification Bell in Rounded Box
+                    // Notification Bell
                     Positioned(
                       top: 30,
                       right: isArabic ? null : 0,
@@ -829,7 +923,6 @@ class HomeScreen extends StatelessWidget {
                       child: Stack(
                         clipBehavior: Clip.none,
                         children: [
-                          // Rounded Box
                           Container(
                             width: 42,
                             height: 42,
@@ -853,8 +946,6 @@ class HomeScreen extends StatelessWidget {
                               size: 23,
                             ),
                           ),
-
-                          // Red Notification Badge
                           Positioned(
                             top: -5,
                             right: isArabic ? null : -5,
@@ -920,10 +1011,55 @@ class HomeScreen extends StatelessWidget {
               buildUpcomingEvents(context, isArabic),
               const SizedBox(height: 28),
 
+              // Village Gallery
+              buildVillageGallery(context, isArabic),
+              const SizedBox(height: 28),
+
               // Infrastructure & Community
               buildInfrastructureSection(context, isArabic),
               const SizedBox(height: 20),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// Full Screen Image Page
+class FullScreenImagePage extends StatelessWidget {
+  final String imagePath;
+
+  const FullScreenImagePage({
+    super.key,
+    required this.imagePath,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          onPressed: () {
+            Navigator.pop(context);
+          },
+        ),
+      ),
+      body: SizedBox.expand(
+        child: Center(
+          child: InteractiveViewer(
+            minScale: 1,
+            maxScale: 4,
+            child: Image.asset(
+              imagePath,
+              width: double.infinity,
+              fit: BoxFit.contain,
+            ),
           ),
         ),
       ),

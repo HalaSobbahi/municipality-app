@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../services/app_preferences.dart';
 import '../main_navigation_screen.dart';
+import 'signup_screen.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -12,11 +13,13 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
-  final Color primaryColor = const Color(0xFF014A46);
-  final Color backgroundColor = const Color(0xFFE6F4EE);
+  static const Color primaryColor = Color(0xFF014A46);
+  static const Color backgroundColor = Color(0xFFE6F4EE);
 
   String _language = 'en';
   bool _isLoading = true;
+
+  bool get isArabic => _language == 'ar';
 
   @override
   void initState() {
@@ -43,7 +46,27 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-  // Temporary navigation until authentication is implemented.
+  // Navigate to Sign Up screen
+  void goToSignup() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const SignupScreen(),
+      ),
+    );
+  }
+
+  // Temporary navigation for Log In
+  void goToLogin() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const MainNavigationScreen(),
+      ),
+    );
+  }
+
+  // Continue as Guest
   void goToHome() {
     Navigator.pushReplacement(
       context,
@@ -55,25 +78,28 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isArabic = _language == 'ar';
-
     return Scaffold(
       backgroundColor: backgroundColor,
+
       body: SafeArea(
         child: _isLoading
             ? const Center(
-                child: CircularProgressIndicator(),
+                child: CircularProgressIndicator(
+                  color: primaryColor,
+                ),
               )
             : Directionality(
-                textDirection: isArabic
-                    ? TextDirection.rtl
-                    : TextDirection.ltr,
+                textDirection:
+                    isArabic ? TextDirection.rtl : TextDirection.ltr,
+
                 child: Padding(
                   padding: const EdgeInsets.all(30),
+
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
+                      // Municipality Icon
+                      const Icon(
                         Icons.account_balance,
                         size: 90,
                         color: primaryColor,
@@ -81,10 +107,11 @@ class _AuthScreenState extends State<AuthScreen> {
 
                       const SizedBox(height: 30),
 
+                      // Welcome Title
                       Text(
                         isArabic ? 'مرحباً بكم' : 'Welcome',
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 28,
                           fontWeight: FontWeight.bold,
                           color: primaryColor,
@@ -93,6 +120,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
                       const SizedBox(height: 12),
 
+                      // Welcome Description
                       Text(
                         isArabic
                             ? 'انضموا إلى مجتمعنا وابقوا على تواصل مع بلديتكم.'
@@ -114,12 +142,21 @@ class _AuthScreenState extends State<AuthScreen> {
                           style: ElevatedButton.styleFrom(
                             backgroundColor: primaryColor,
                             foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
-                          onPressed: goToHome,
+
+                          onPressed: goToSignup,
+
                           child: Text(
                             isArabic
                                 ? 'إنشاء حساب'
                                 : 'Create Account',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ),
@@ -133,15 +170,46 @@ class _AuthScreenState extends State<AuthScreen> {
                         child: OutlinedButton(
                           style: OutlinedButton.styleFrom(
                             foregroundColor: primaryColor,
-                            side: BorderSide(
+                            side: const BorderSide(
                               color: primaryColor,
+                              width: 1.5,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          onPressed: goToHome,
+
+                          onPressed: goToLogin,
+
                           child: Text(
                             isArabic
                                 ? 'تسجيل الدخول'
                                 : 'Log In',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 20),
+
+                      // Continue as Guest Button
+                      TextButton(
+                        onPressed: goToHome,
+                        style: TextButton.styleFrom(
+                          foregroundColor: primaryColor,
+                        ),
+
+                        child: Text(
+                          isArabic
+                              ? 'المتابعة كزائر'
+                              : 'Continue as Guest',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            decoration: TextDecoration.underline,
                           ),
                         ),
                       ),
