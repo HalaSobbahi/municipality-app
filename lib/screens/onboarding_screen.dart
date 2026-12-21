@@ -2,113 +2,142 @@
 import 'package:flutter/material.dart';
 
 import '../services/app_preferences.dart';
-import 'auth/auth_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key});
+  final WidgetBuilder authGateBuilder;
+
+  const OnboardingScreen({
+    super.key,
+    required this.authGateBuilder,
+  });
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
+  static const Color _primaryColor = Color(0xFF014A46);
+  static const Color _backgroundColor = Color(0xFFE6F4EE);
+
+  static const Duration _pageDuration = Duration(milliseconds: 300);
+
   final PageController _pageController = PageController();
 
-  int currentPage = 0;
-  bool isFinishing = false;
+  int _currentPage = 0;
+  bool _isFinishing = false;
+  bool _isPageAnimating = false;
 
-  final Color primaryColor = const Color(0xFF014A46);
-  final Color backgroundColor = const Color(0xFFE6F4EE);
-
-  bool get isArabic =>
+  bool get _isArabic =>
       Localizations.localeOf(context).languageCode == 'ar';
 
-  List<Map<String, dynamic>> get pages => [
-        {
-          'icon': Icons.location_city_rounded,
-          'title': isArabic
-              ? 'مرحباً بكم في كفردينس'
-              : 'Welcome to Kafardines',
-          'description': isArabic
-              ? 'بلديتكم أقرب إليكم. اكتشفوا التطبيق وابقوا على تواصل مع بلدتكم.'
-              : 'Your municipality, closer to you. Discover the app and stay connected with your village.',
-        },
-        {
-          'icon': Icons.miscellaneous_services_rounded,
-          'title': isArabic
-              ? 'الخدمات البلدية'
-              : 'Municipal Services',
-          'description': isArabic
-              ? 'اطّلعوا على المعلومات والخدمات البلدية بسهولة وفي أي وقت.'
-              : 'Access municipal information and services easily, whenever you need them.',
-        },
-        {
-          'icon': Icons.notifications_active_rounded,
-          'title': isArabic
-              ? 'ابقوا على تواصل'
-              : 'Stay Connected',
-          'description': isArabic
-              ? 'تابعوا الإعلانات والأخبار والمستجدات المتعلقة ببلدتكم.'
-              : 'Stay informed about announcements, news and updates from your municipality.',
-        },
-      ];
-
-
-Future<void> finishOnboarding() async {
-  if (isFinishing) return;
-
-  setState(() {
-    isFinishing = true;
-  });
-
-  try {
-    await AppPreferences.completeOnboarding();
-
-    if (!mounted) return;
-
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const AuthScreen(),
+  List<_OnboardingPage> _getPages() {
+    return [
+      _OnboardingPage(
+        icon: Icons.location_city_rounded,
+        title: _isArabic
+            ? 'مرحباً بكم في كفردينس'
+            : 'Welcome to Kafardines',
+        description: _isArabic
+            ? 'بلديتكم أقرب إليكم. اكتشفوا التطبيق وابقوا على تواصل مع بلدتكم.'
+            : 'Your municipality, closer to you. Discover the app and stay connected with your village.',
       ),
-    );
-  } catch (e) {
-    if (!mounted) return;
+      _OnboardingPage(
+        icon: Icons.miscellaneous_services_rounded,
+        title: _isArabic
+            ? 'الخدمات البلدية'
+            : 'Municipal Services',
+        description: _isArabic
+            ? 'اطّلعوا على المعلومات والخدمات البلدية بسهولة وفي أي وقت.'
+            : 'Access municipal information and services easily, whenever you need them.',
+      ),
+      _OnboardingPage(
+        icon: Icons.notifications_active_rounded,
+        title: _isArabic
+            ? 'ابقوا على تواصل'
+            : 'Stay Connected',
+        description: _isArabic
+            ? 'تابعوا الإعلانات والأخبار والمستجدات المتعلقة ببلدتكم.'
+            : 'Stay informed about announcements, news and updates from your municipality.',
+      ),
+    ];
+  }
+
+  Future<void> _finishOnboarding() async {
+    if (_isFinishing || _isPageAnimating) return;
 
     setState(() {
-      isFinishing = false;
+      _isFinishing = true;
     });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          isArabic
-              ? 'حدث خطأ، يرجى المحاولة مجدداً.'
-              : 'Something went wrong. Please try again.',
+    try {
+      await AppPreferences.completeOnboarding();
+
+      if (!mounted) return;
+
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: widget.authGateBuilder,
         ),
-      ),
-    );
-  }
-}
-
-
-  void nextPage() {
-    if (currentPage < pages.length - 1) {
-      _pageController.nextPage(
-        duration: const Duration(milliseconds: 350),
-        curve: Curves.easeInOut,
       );
-    } else {
-      finishOnboarding();
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _isFinishing = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _isArabic
+                ? 'حدث خطأ، يرجى المحاولة مجدداً.'
+                : 'Something went wrong. Please try again.',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 
-  void previousPage() {
-    if (currentPage > 0) {
-      _pageController.previousPage(
-        duration: const Duration(milliseconds: 350),
+  Future<void> _moveToPage(int page) async {
+    if (_isFinishing ||
+        _isPageAnimating ||
+        !_pageController.hasClients) {
+      return;
+    }
+
+    setState(() {
+      _isPageAnimating = true;
+    });
+
+    try {
+      await _pageController.animateToPage(
+        page,
+        duration: _pageDuration,
         curve: Curves.easeInOut,
       );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isPageAnimating = false;
+        });
+      }
+    }
+  }
+
+  void _nextPage(int pageCount) {
+    if (_isFinishing || _isPageAnimating) return;
+
+    if (_currentPage < pageCount - 1) {
+      _moveToPage(_currentPage + 1);
+    } else {
+      _finishOnboarding();
+    }
+  }
+
+  void _previousPage() {
+    if (_currentPage > 0) {
+      _moveToPage(_currentPage - 1);
     }
   }
 
@@ -120,185 +149,150 @@ Future<void> finishOnboarding() async {
 
   @override
   Widget build(BuildContext context) {
-    final page = pages[currentPage];
+    final pages = _getPages();
 
     return Scaffold(
-      backgroundColor: backgroundColor,
+      backgroundColor: _backgroundColor,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 16,
+          ),
           child: Column(
             children: [
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed: _isFinishing || _isPageAnimating
+                      ? null
+                      : _finishOnboarding,
+                  child: Text(
+                    _isArabic ? 'تخطّي' : 'Skip',
+                    style: const TextStyle(
+                      color: _primaryColor,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
 
-              // Top section
-         Row(
-  mainAxisAlignment: MainAxisAlignment.end,
-  children: [
-    TextButton(
-      onPressed: isFinishing ? null : finishOnboarding,
-      child: Text(
-        isArabic ? 'تخطّي' : 'Skip',
-        style: TextStyle(
-          color: primaryColor,
-          fontSize: 16,
-        ),
-      ),
-    ),
-  ],
-),
+              const SizedBox(height: 12),
 
-              const SizedBox(height: 20),
-
-              // Onboarding pages
               Expanded(
                 child: PageView.builder(
                   controller: _pageController,
                   itemCount: pages.length,
+                  physics: _isFinishing || _isPageAnimating
+                      ? const NeverScrollableScrollPhysics()
+                      : const BouncingScrollPhysics(),
                   onPageChanged: (index) {
                     setState(() {
-                      currentPage = index;
+                      _currentPage = index;
                     });
                   },
                   itemBuilder: (context, index) {
-                    final item = pages[index];
-
-                    return Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-
-                        // Illustration area
-                        Container(
-                          width: 250,
-                          height: 250,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            item['icon'] as IconData,
-                            size: 115,
-                            color: primaryColor,
-                          ),
-                        ),
-
-                        const SizedBox(height: 45),
-
-                        // Title
-                        Text(
-                          item['title'] as String,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 27,
-                            fontWeight: FontWeight.bold,
-                            color: primaryColor,
-                          ),
-                        ),
-
-                        const SizedBox(height: 18),
-
-                        // Description
-                        Text(
-                          item['description'] as String,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            height: 1.7,
-                            color: Colors.black54,
-                          ),
-                        ),
-                      ],
+                    return _OnboardingPageView(
+                      page: pages[index],
+                      primaryColor: _primaryColor,
                     );
                   },
                 ),
               ),
 
-              // Page indicators
+              const SizedBox(height: 20),
+
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: List.generate(
                   pages.length,
                   (index) {
-                    final isActive = currentPage == index;
+                    final isActive = _currentPage == index;
 
                     return AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeInOut,
                       margin: const EdgeInsets.symmetric(
                         horizontal: 4,
                       ),
-                      width: isActive ? 28 : 9,
-                      height: 9,
+                      width: isActive ? 28 : 8,
+                      height: 8,
                       decoration: BoxDecoration(
                         color: isActive
-                            ? primaryColor
+                            ? _primaryColor
                             : Colors.grey.shade400,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(20),
                       ),
                     );
                   },
                 ),
               ),
 
-              const SizedBox(height: 30),
+              const SizedBox(height: 28),
 
-              // Navigation buttons
               Row(
                 children: [
-
-                  // Back button
-                  if (currentPage > 0)
+                  if (_currentPage > 0) ...[
                     Expanded(
                       child: SizedBox(
-                        height: 55,
+                        height: 54,
                         child: OutlinedButton(
-                          onPressed: isFinishing
+                          onPressed: _isFinishing || _isPageAnimating
                               ? null
-                              : previousPage,
+                              : _previousPage,
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: primaryColor,
-                            side: BorderSide(
-                              color: primaryColor,
+                            foregroundColor: _primaryColor,
+                            side: const BorderSide(
+                              color: _primaryColor,
                             ),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
                           child: Text(
-                            isArabic ? 'السابق' : 'Back',
+                            _isArabic ? 'السابق' : 'Back',
                           ),
                         ),
                       ),
                     ),
-
-                  if (currentPage > 0)
                     const SizedBox(width: 12),
+                  ],
 
-                  // Next / Get Started button
                   Expanded(
                     child: SizedBox(
-                      height: 55,
+                      height: 54,
                       child: ElevatedButton(
-                        onPressed: isFinishing ? null : nextPage,
+                        onPressed: _isFinishing || _isPageAnimating
+                            ? null
+                            : () => _nextPage(pages.length),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: primaryColor,
+                          backgroundColor: _primaryColor,
                           foregroundColor: Colors.white,
+                          elevation: 0,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        child: isFinishing
-                            ? const CircularProgressIndicator(
-                                color: Colors.white,
+                        child: _isFinishing
+                            ? const SizedBox(
+                                height: 22,
+                                width: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
                               )
                             : Text(
-                                currentPage == pages.length - 1
-                                    ? (isArabic
+                                _currentPage == pages.length - 1
+                                    ? (_isArabic
                                         ? 'ابدأ الآن'
                                         : 'Get Started')
-                                    : (isArabic
+                                    : (_isArabic
                                         ? 'التالي'
                                         : 'Next'),
                                 style: const TextStyle(
-                                  fontSize: 17,
+                                  fontSize: 16,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
@@ -308,11 +302,93 @@ Future<void> finishOnboarding() async {
                 ],
               ),
 
-              const SizedBox(height: 15),
+              const SizedBox(height: 8),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _OnboardingPage {
+  final IconData icon;
+  final String title;
+  final String description;
+
+  const _OnboardingPage({
+    required this.icon,
+    required this.title,
+    required this.description,
+  });
+}
+
+class _OnboardingPageView extends StatelessWidget {
+  final _OnboardingPage page;
+  final Color primaryColor;
+
+  const _OnboardingPageView({
+    required this.page,
+    required this.primaryColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final illustrationSize =
+            constraints.maxHeight < 500 ? 170.0 : 230.0;
+
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: constraints.maxHeight,
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: illustrationSize,
+                  height: illustrationSize,
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    page.icon,
+                    size: illustrationSize * 0.46,
+                    color: primaryColor,
+                  ),
+                ),
+
+                const SizedBox(height: 38),
+
+                Text(
+                  page.title,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: constraints.maxWidth < 350 ? 23 : 27,
+                    fontWeight: FontWeight.bold,
+                    color: primaryColor,
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+
+                Text(
+                  page.description,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    height: 1.7,
+                    color: Colors.black54,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

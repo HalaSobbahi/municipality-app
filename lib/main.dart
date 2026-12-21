@@ -2,52 +2,52 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'core/config/supabase_config.dart';
 import 'services/app_preferences.dart';
+import 'services/supabase_initializer.dart';
+
 import 'screens/language_screen.dart';
 import 'screens/onboarding_screen.dart';
-import 'screens/auth/auth_screen.dart';
+import 'screens/auth/auth_startup_gate.dart';
 
 Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
 
-  // Keep the native splash visible during initialization.
   FlutterNativeSplash.preserve(
     widgetsBinding: binding,
   );
 
-  // Initialize Supabase before starting the application.
-  await Supabase.initialize(
-    url: SupabaseConfig.supabaseUrl,
-    publishableKey: SupabaseConfig.supabasePublishableKey,
-  );
+  // Initialize Supabase in the background.
+  final Future<bool> supabaseFuture = initializeSupabase();
 
-  String? savedLanguage;
-  bool onboardingCompleted = false;
+  StartupPreferences startupPreferences;
 
   try {
-    savedLanguage = await AppPreferences.getLanguage();
-    onboardingCompleted =
-        await AppPreferences.isOnboardingCompleted();
-  } catch (e) {
-    debugPrint('Startup preferences error: $e');
-  }
+    startupPreferences =
+        await AppPreferences.loadStartupPreferences();
+  } catch (error, stackTrace) {
+    debugPrint('Preferences loading failed: $error');
+    debugPrintStack(stackTrace: stackTrace);
 
-  final initialLocale = savedLanguage == 'ar'
-      ? const Locale('ar')
-      : const Locale('en');
+    startupPreferences = const StartupPreferences(
+      language: null,
+      onboardingCompleted: false,
+    );
+  }
 
   runApp(
     MyApp(
-      initialLocale: initialLocale,
-      savedLanguage: savedLanguage,
-      onboardingCompleted: onboardingCompleted,
+      initialLocale: Locale(
+        startupPreferences.language ?? 'en',
+      ),
+      savedLanguage: startupPreferences.language,
+      onboardingCompleted:
+          startupPreferences.onboardingCompleted,
+      supabaseFuture: supabaseFuture,
     ),
   );
 
-  // Remove native splash after Flutter's first frame.
+  // Remove native splash after the first Flutter frame.
   WidgetsBinding.instance.addPostFrameCallback((_) {
     FlutterNativeSplash.remove();
   });
@@ -57,12 +57,14 @@ class MyApp extends StatefulWidget {
   final Locale initialLocale;
   final String? savedLanguage;
   final bool onboardingCompleted;
+  final Future<bool> supabaseFuture;
 
   const MyApp({
     super.key,
     required this.initialLocale,
     required this.savedLanguage,
     required this.onboardingCompleted,
+    required this.supabaseFuture,
   });
 
   @override
@@ -84,24 +86,42 @@ class _MyAppState extends State<MyApp> {
     });
   }
 
+  // Reuses the same Supabase initialization Future.
+  WidgetBuilder get authGateBuilder {
+    return (context) {
+      return AuthStartupGate(
+        supabaseFuture: widget.supabaseFuture,
+      );
+    };
+  }
+
   Widget getInitialScreen() {
+    // First launch: language selection.
     if (widget.savedLanguage == null) {
       return LanguageScreen(
         onContinue: changeLanguage,
+        authGateBuilder: authGateBuilder,
       );
     }
 
+    // Language already selected, but onboarding not completed.
     if (!widget.onboardingCompleted) {
-      return const OnboardingScreen();
+      return OnboardingScreen(
+        authGateBuilder: authGateBuilder,
+      );
     }
 
-    return const AuthScreen();
+    // Returning user: go directly to authentication.
+    return AuthStartupGate(
+      supabaseFuture: widget.supabaseFuture,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
+      title: 'Kafardines Municipality',
       locale: _locale,
 
       supportedLocales: const [
@@ -114,6 +134,13 @@ class _MyAppState extends State<MyApp> {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
+
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF014A46),
+        ),
+      ),
 
       home: getInitialScreen(),
     );

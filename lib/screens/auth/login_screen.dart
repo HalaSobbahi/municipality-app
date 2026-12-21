@@ -2,7 +2,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../services/app_preferences.dart';
 import '../main_navigation_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -29,10 +28,10 @@ class _LoginScreenState extends State<LoginScreen> {
   final passwordController = TextEditingController();
 
   bool obscurePassword = true;
-  bool _isLoading = true;
   bool _isSubmitting = false;
 
   String _language = 'en';
+  bool _languageLoaded = false;
 
   bool get isArabic => _language == 'ar';
 
@@ -42,19 +41,19 @@ class _LoginScreenState extends State<LoginScreen> {
 
     // Automatically fill the email received from SignupScreen.
     emailController.text = widget.initialEmail ?? '';
-
-    loadLanguage();
   }
 
-  Future<void> loadLanguage() async {
-    final savedLanguage = await AppPreferences.getLanguage();
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
 
-    if (!mounted) return;
+    if (!_languageLoaded) {
+      final language =
+          Localizations.localeOf(context).languageCode;
 
-    setState(() {
-      _language = savedLanguage ?? 'en';
-      _isLoading = false;
-    });
+      _language = language == 'ar' ? 'ar' : 'en';
+      _languageLoaded = true;
+    }
   }
 
   @override
@@ -308,12 +307,19 @@ class _LoginScreenState extends State<LoginScreen> {
         'Unable to send the password reset email. Please try again.',
         'تعذر إرسال رسالة إعادة تعيين كلمة المرور. يرجى المحاولة مجدداً.',
       );
+    } catch (e) {
+      debugPrint('Password reset error: $e');
+
+      showMessage(
+        'Something went wrong. Please try again later.',
+        'حدث خطأ ما. يرجى المحاولة لاحقاً.',
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isArabic = _language == 'ar';
+    final arabic = isArabic;
 
     return Scaffold(
       backgroundColor: backgroundColor,
@@ -321,155 +327,147 @@ class _LoginScreenState extends State<LoginScreen> {
         backgroundColor: backgroundColor,
         foregroundColor: primaryColor,
         elevation: 0,
-        title: Text(isArabic ? 'تسجيل الدخول' : 'Log In'),
+        title: Text(arabic ? 'تسجيل الدخول' : 'Log In'),
       ),
-      body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(
-                color: primaryColor,
-              ),
-            )
-          : Directionality(
-              textDirection:
-                  isArabic ? TextDirection.rtl : TextDirection.ltr,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(25),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    children: [
-                      const SizedBox(height: 35),
-                      const Icon(
-                        Icons.account_circle,
-                        size: 90,
-                        color: primaryColor,
-                      ),
-                      const SizedBox(height: 20),
-                      Text(
-                        isArabic ? 'مرحباً بعودتكم!' : 'Welcome Back!',
-                        style: const TextStyle(
-                          fontSize: 27,
-                          fontWeight: FontWeight.bold,
-                          color: primaryColor,
-                        ),
-                      ),
-                      const SizedBox(height: 35),
-
-                      // EMAIL
-                      TextFormField(
-                        controller: emailController,
-                        textDirection: TextDirection.ltr,
-                        keyboardType: TextInputType.emailAddress,
-                        decoration: InputDecoration(
-                          labelText:
-                              isArabic ? 'البريد الإلكتروني' : 'Email',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return isArabic
-                                ? 'يرجى إدخال البريد الإلكتروني'
-                                : 'Please enter your email';
-                          }
-
-                          if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                              .hasMatch(value.trim())) {
-                            return isArabic
-                                ? 'يرجى إدخال بريد إلكتروني صحيح'
-                                : 'Enter a valid email';
-                          }
-
-                          return null;
-                        },
-                      ),
-
-                      const SizedBox(height: 20),
-
-                      // PASSWORD
-                      TextFormField(
-                        controller: passwordController,
-                        obscureText: obscurePassword,
-                        decoration: InputDecoration(
-                          labelText:
-                              isArabic ? 'كلمة المرور' : 'Password',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          suffixIcon: IconButton(
-                            icon: Icon(
-                              obscurePassword
-                                  ? Icons.visibility_off
-                                  : Icons.visibility,
-                            ),
-                            onPressed: () {
-                              setState(() {
-                                obscurePassword = !obscurePassword;
-                              });
-                            },
-                          ),
-                        ),
-                        validator: (value) {
-                          if (value == null || value.isEmpty) {
-                            return isArabic
-                                ? 'يرجى إدخال كلمة المرور'
-                                : 'Please enter your password';
-                          }
-
-                          return null;
-                        },
-                      ),
-
-                      const SizedBox(height: 12),
-
-                      // FORGOT PASSWORD
-                      Align(
-                        alignment: isArabic
-                            ? Alignment.centerLeft
-                            : Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: _isSubmitting ? null : resetPassword,
-                          child: Text(
-                            isArabic
-                                ? 'نسيت كلمة المرور؟'
-                                : 'Forgot Password?',
-                            style: const TextStyle(color: primaryColor),
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 20),
-
-                      // LOGIN BUTTON
-                      SizedBox(
-                        width: double.infinity,
-                        height: 55,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: primaryColor,
-                            foregroundColor: Colors.white,
-                          ),
-                          onPressed: _isSubmitting ? null : login,
-                          child: _isSubmitting
-                              ? const SizedBox(
-                                  height: 24,
-                                  width: 24,
-                                  child: CircularProgressIndicator(
-                                    color: Colors.white,
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : Text(
-                                  isArabic ? 'تسجيل الدخول' : 'Log In',
-                                ),
-                        ),
-                      ),
-                    ],
+      body: Directionality(
+        textDirection:
+            arabic ? TextDirection.rtl : TextDirection.ltr,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(25),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              children: [
+                const SizedBox(height: 35),
+                const Icon(
+                  Icons.account_circle,
+                  size: 90,
+                  color: primaryColor,
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  arabic ? 'مرحباً بعودتكم!' : 'Welcome Back!',
+                  style: const TextStyle(
+                    fontSize: 27,
+                    fontWeight: FontWeight.bold,
+                    color: primaryColor,
                   ),
                 ),
-              ),
+                const SizedBox(height: 35),
+
+                // EMAIL
+                TextFormField(
+                  controller: emailController,
+                  textDirection: TextDirection.ltr,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: InputDecoration(
+                    labelText: arabic ? 'البريد الإلكتروني' : 'Email',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return arabic
+                          ? 'يرجى إدخال البريد الإلكتروني'
+                          : 'Please enter your email';
+                    }
+
+                    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                        .hasMatch(value.trim())) {
+                      return arabic
+                          ? 'يرجى إدخال بريد إلكتروني صحيح'
+                          : 'Enter a valid email';
+                    }
+
+                    return null;
+                  },
+                ),
+
+                const SizedBox(height: 20),
+
+                // PASSWORD
+                TextFormField(
+                  controller: passwordController,
+                  obscureText: obscurePassword,
+                  decoration: InputDecoration(
+                    labelText: arabic ? 'كلمة المرور' : 'Password',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        obscurePassword
+                            ? Icons.visibility_off
+                            : Icons.visibility,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          obscurePassword = !obscurePassword;
+                        });
+                      },
+                    ),
+                  ),
+                  validator: (value) {
+                    if (value == null || value.isEmpty) {
+                      return arabic
+                          ? 'يرجى إدخال كلمة المرور'
+                          : 'Please enter your password';
+                    }
+
+                    return null;
+                  },
+                ),
+
+                const SizedBox(height: 12),
+
+                // FORGOT PASSWORD
+                Align(
+                  alignment: arabic
+                      ? Alignment.centerLeft
+                      : Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: _isSubmitting ? null : resetPassword,
+                    child: Text(
+                      arabic
+                          ? 'نسيت كلمة المرور؟'
+                          : 'Forgot Password?',
+                      style: const TextStyle(color: primaryColor),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                // LOGIN BUTTON
+                SizedBox(
+                  width: double.infinity,
+                  height: 55,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryColor,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: _isSubmitting ? null : login,
+                    child: _isSubmitting
+                        ? const SizedBox(
+                            height: 24,
+                            width: 24,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : Text(
+                            arabic ? 'تسجيل الدخول' : 'Log In',
+                          ),
+                  ),
+                ),
+              ],
             ),
+          ),
+        ),
+      ),
     );
   }
 }
