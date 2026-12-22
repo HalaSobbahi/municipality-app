@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/weather_card.dart';
 import '../widgets/prayer_time_card.dart';
+import '../widgets/water_distribution_card.dart';
 
 class HomeScreen extends StatelessWidget {
   final VoidCallback onReportIssueTap;
@@ -14,154 +15,6 @@ class HomeScreen extends StatelessWidget {
 
   static const Color primaryColor = Color(0xFF014A46);
   static const Color backgroundColor = Color(0xFFE6F4EE);
-
-  // Water Distribution Card
-  Widget buildWaterDistributionCard(bool isArabic) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: Colors.grey.withValues(alpha: 0.25),
-          width: 1.3,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 60,
-                height: 60,
-                decoration: const BoxDecoration(
-                  color: primaryColor,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.water_drop_rounded,
-                  color: Color(0xFF9AD9CE),
-                  size: 34,
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Text(
-                  isArabic ? 'توزيع المياه' : 'Water Distribution',
-                  style: const TextStyle(
-                    fontSize: 25,
-                    fontWeight: FontWeight.w600,
-                    color: primaryColor,
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 22),
-
-          // Current Status
-          Container(
-            height: 112,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: Colors.grey.withValues(alpha: 0.3),
-                width: 1.3,
-              ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 6,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF087A4B),
-                    borderRadius: BorderRadius.only(
-                      topLeft: Radius.circular(isArabic ? 0 : 16),
-                      bottomLeft: Radius.circular(isArabic ? 0 : 16),
-                      topRight: Radius.circular(isArabic ? 16 : 0),
-                      bottomRight: Radius.circular(isArabic ? 16 : 0),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 20),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        isArabic ? 'الحالة الحالية' : 'CURRENT STATUS',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          color: primaryColor,
-                          letterSpacing: 1,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        isArabic
-                            ? 'نشط: القطاع الشمالي'
-                            : 'Active: North Sector',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w600,
-                          color: primaryColor,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Padding(
-                  padding: EdgeInsetsDirectional.only(end: 4),
-                  child: ActivePulseIndicator(),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          // Tomorrow's Schedule
-          Row(
-            children: [
-              const Icon(
-                Icons.calendar_month_rounded,
-                color: primaryColor,
-                size: 27,
-              ),
-              const SizedBox(width: 15),
-              Expanded(
-                child: Text(
-                  isArabic
-                      ? 'غداً: القطاع الجنوبي (06:00 ص - 02:00 م)'
-                      : 'Tomorrow: South Sector (06:00 AM - 02:00 PM)',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: primaryColor,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
 
   // Quick Action Card
   Widget buildQuickActionCard({
@@ -211,11 +64,7 @@ class HomeScreen extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                icon,
-                color: primaryColor,
-                size: 32,
-              ),
+              Icon(icon, color: primaryColor, size: 32),
               const SizedBox(height: 10),
               Text(
                 title,
@@ -281,7 +130,7 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  // Section Header with View All
+  // Section Header
   Widget buildSectionHeader({
     required BuildContext context,
     required bool isArabic,
@@ -367,7 +216,7 @@ class HomeScreen extends StatelessWidget {
               errorBuilder: (context, error, stackTrace) {
                 return Container(
                   height: 125,
-                  color: const Color(0xFFE6F4EE),
+                  color: backgroundColor,
                   child: const Center(
                     child: Icon(
                       Icons.image_rounded,
@@ -524,7 +373,6 @@ class HomeScreen extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Event Date
             Container(
               width: 62,
               height: 76,
@@ -557,8 +405,6 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 13),
-
-            // Event Information
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -578,11 +424,7 @@ class HomeScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 5),
-                      Icon(
-                        icon,
-                        color: primaryColor,
-                        size: 23,
-                      ),
+                      Icon(icon, color: primaryColor, size: 23),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -715,7 +557,7 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  // Village Gallery Image Card - Image Only
+  // Village Gallery Image Card
   Widget buildVillageImageCard({
     required BuildContext context,
     required String image,
@@ -807,12 +649,7 @@ class HomeScreen extends StatelessWidget {
     BuildContext context,
     bool isArabic,
   ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Your Infrastructure & Community content can go here.
-      ],
-    );
+    return const SizedBox.shrink();
   }
 
   // Main Screen
@@ -844,8 +681,6 @@ class HomeScreen extends StatelessWidget {
                       height: 110,
                       fit: BoxFit.contain,
                     ),
-
-                    // Notification Bell
                     Positioned(
                       top: 30,
                       right: isArabic ? null : 0,
@@ -907,7 +742,7 @@ class HomeScreen extends StatelessWidget {
 
               const SizedBox(height: 14),
 
-              // Weather and Real Prayer Time Cards
+              // Weather and Prayer Time Cards
               Row(
                 children: [
                   const WeatherCard(),
@@ -915,30 +750,37 @@ class HomeScreen extends StatelessWidget {
                   const PrayerTimeCard(),
                 ],
               ),
+
               const SizedBox(height: 25),
 
-              // Water Distribution
-              buildWaterDistributionCard(isArabic),
+              // Live Water Distribution Card
+              const WaterDistributionCard(),
+
               const SizedBox(height: 28),
 
               // Quick Actions
               buildQuickActions(context, isArabic),
+
               const SizedBox(height: 28),
 
               // Latest News
               buildLatestNews(context, isArabic),
+
               const SizedBox(height: 28),
 
               // Upcoming Events
               buildUpcomingEvents(context, isArabic),
+
               const SizedBox(height: 28),
 
               // Village Gallery
               buildVillageGallery(context, isArabic),
+
               const SizedBox(height: 28),
 
               // Infrastructure & Community
               buildInfrastructureSection(context, isArabic),
+
               const SizedBox(height: 20),
             ],
           ),
@@ -967,9 +809,7 @@ class FullScreenImagePage extends StatelessWidget {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.close_rounded),
-          onPressed: () {
-            Navigator.pop(context);
-          },
+          onPressed: () => Navigator.pop(context),
         ),
       ),
       body: SizedBox.expand(
@@ -984,97 +824,6 @@ class FullScreenImagePage extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-// Animated Active Status Indicator
-class ActivePulseIndicator extends StatefulWidget {
-  const ActivePulseIndicator({super.key});
-
-  @override
-  State<ActivePulseIndicator> createState() =>
-      _ActivePulseIndicatorState();
-}
-
-class _ActivePulseIndicatorState extends State<ActivePulseIndicator>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-  late Animation<double> _opacityAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    )..repeat(reverse: true);
-
-    _scaleAnimation = Tween<double>(
-      begin: 1.0,
-      end: 1.6,
-    ).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: Curves.easeInOut,
-      ),
-    );
-
-    _opacityAnimation = Tween<double>(
-      begin: 0.35,
-      end: 0.0,
-    ).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: Curves.easeInOut,
-      ),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 24,
-      height: 24,
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, child) {
-          return Stack(
-            alignment: Alignment.center,
-            children: [
-              Transform.scale(
-                scale: _scaleAnimation.value,
-                child: Container(
-                  width: 16,
-                  height: 16,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: const Color(0xFF087A4B).withValues(
-                      alpha: _opacityAnimation.value,
-                    ),
-                  ),
-                ),
-              ),
-              Container(
-                width: 13,
-                height: 13,
-                decoration: const BoxDecoration(
-                  color: Color(0xFF087A4B),
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ],
-          );
-        },
       ),
     );
   }
