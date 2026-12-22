@@ -1,6 +1,9 @@
 
 import 'package:flutter/material.dart';
 
+import '../widgets/weather_card.dart';
+import '../widgets/prayer_time_card.dart';
+
 class HomeScreen extends StatelessWidget {
   final VoidCallback onReportIssueTap;
 
@@ -11,79 +14,6 @@ class HomeScreen extends StatelessWidget {
 
   static const Color primaryColor = Color(0xFF014A46);
   static const Color backgroundColor = Color(0xFFE6F4EE);
-
-  // Weather and Prayer Time Cards
-  Widget buildInfoCard({
-    required String heading,
-    required String value,
-    required IconData icon,
-  }) {
-    return Expanded(
-      child: Container(
-        height: 115,
-        padding: const EdgeInsets.symmetric(
-          horizontal: 15,
-          vertical: 18,
-        ),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-            color: primaryColor.withValues(alpha: 0.13),
-            width: 1.2,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: primaryColor.withValues(alpha: 0.06),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    heading,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      color: primaryColor,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      value,
-                      style: const TextStyle(
-                        fontSize: 29,
-                        fontWeight: FontWeight.bold,
-                        color: primaryColor,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 5),
-            Icon(
-              icon,
-              color: primaryColor,
-              size: 43,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   // Water Distribution Card
   Widget buildWaterDistributionCard(bool isArabic) {
@@ -977,20 +907,12 @@ class HomeScreen extends StatelessWidget {
 
               const SizedBox(height: 14),
 
-              // Weather and Prayer Time Cards
+              // Weather and Real Prayer Time Cards
               Row(
                 children: [
-                  buildInfoCard(
-                    heading: isArabic ? 'كفردينس' : 'Kafardines',
-                    value: '24°C',
-                    icon: Icons.cloud_queue_rounded,
-                  ),
+                  const WeatherCard(),
                   const SizedBox(width: 12),
-                  buildInfoCard(
-                    heading: isArabic ? 'التالي: العصر' : 'Next: Asr',
-                    value: '15:42',
-                    icon: Icons.mosque_rounded,
-                  ),
+                  const PrayerTimeCard(),
                 ],
               ),
               const SizedBox(height: 25),

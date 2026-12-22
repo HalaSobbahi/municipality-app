@@ -21,32 +21,55 @@ class _AuthScreenState extends State<AuthScreen> {
   bool get _isArabic =>
       Localizations.localeOf(context).languageCode == 'ar';
 
-  Future<void> _navigateTo(Widget screen, {
+  void _navigateTo(
+    Widget screen, {
     bool replace = false,
-  }) async {
+  }) {
     if (_isNavigating) return;
 
-    setState(() {
-      _isNavigating = true;
+    _isNavigating = true;
+
+    final navigator = Navigator.of(context);
+
+    final route = PageRouteBuilder<void>(
+      transitionDuration: const Duration(milliseconds: 180),
+      reverseTransitionDuration: const Duration(milliseconds: 150),
+
+      pageBuilder: (context, animation, secondaryAnimation) {
+        return screen;
+      },
+
+      transitionsBuilder: (
+        context,
+        animation,
+        secondaryAnimation,
+        child,
+      ) {
+        final curvedAnimation = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+
+        return FadeTransition(
+          opacity: curvedAnimation,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0.025, 0),
+              end: Offset.zero,
+            ).animate(curvedAnimation),
+            child: child,
+          ),
+        );
+      },
+    );
+
+    final Future<void> navigation = replace
+        ? navigator.pushReplacement(route)
+        : navigator.push(route);
+
+    navigation.whenComplete(() {
+      _isNavigating = false;
     });
-
-    try {
-      final route = MaterialPageRoute(
-        builder: (_) => screen,
-      );
-
-      if (replace) {
-        await Navigator.of(context).pushReplacement(route);
-      } else {
-        await Navigator.of(context).push(route);
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isNavigating = false;
-        });
-      }
-    }
   }
 
   void _goToSignup() {
@@ -66,10 +89,11 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isArabic = _isArabic;
+
     return Directionality(
-      textDirection: _isArabic
-          ? TextDirection.rtl
-          : TextDirection.ltr,
+      textDirection:
+          isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: _backgroundColor,
         body: SafeArea(
@@ -96,7 +120,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       const SizedBox(height: 28),
 
                       Text(
-                        _isArabic ? 'مرحباً بكم' : 'Welcome',
+                        isArabic ? 'مرحباً بكم' : 'Welcome',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontSize: 28,
@@ -108,7 +132,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       const SizedBox(height: 12),
 
                       Text(
-                        _isArabic
+                        isArabic
                             ? 'انضموا إلى مجتمعنا وابقوا على تواصل مع بلديتكم.'
                             : 'Join our community and stay connected with your municipality.',
                         textAlign: TextAlign.center,
@@ -121,7 +145,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
                       const SizedBox(height: 45),
 
-                      // Create account
+                      // Create Account
                       SizedBox(
                         width: double.infinity,
                         height: 55,
@@ -137,7 +161,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                           ),
                           child: Text(
-                            _isArabic
+                            isArabic
                                 ? 'إنشاء حساب'
                                 : 'Create Account',
                             style: const TextStyle(
@@ -150,7 +174,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
                       const SizedBox(height: 15),
 
-                      // Login
+                      // Log In
                       SizedBox(
                         width: double.infinity,
                         height: 55,
@@ -168,7 +192,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                           ),
                           child: Text(
-                            _isArabic
+                            isArabic
                                 ? 'تسجيل الدخول'
                                 : 'Log In',
                             style: const TextStyle(
@@ -181,7 +205,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
                       const SizedBox(height: 20),
 
-                      // Guest access
+                      // Continue as Guest
                       TextButton(
                         onPressed:
                             _isNavigating ? null : _goToHome,
@@ -189,7 +213,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           foregroundColor: _primaryColor,
                         ),
                         child: Text(
-                          _isArabic
+                          isArabic
                               ? 'المتابعة كزائر'
                               : 'Continue as Guest',
                           style: const TextStyle(

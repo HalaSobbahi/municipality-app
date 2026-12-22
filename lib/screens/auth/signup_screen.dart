@@ -5,8 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'login_screen.dart';
-
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
 
@@ -19,6 +17,8 @@ class _SignupScreenState extends State<SignupScreen> {
 
   static const Color primaryColor = Color(0xFF014A46);
   static const Color backgroundColor = Color(0xFFE6F4EE);
+
+  static const int maxImageSize = 5 * 1024 * 1024;
 
   final SupabaseClient supabase = Supabase.instance.client;
 
@@ -38,7 +38,11 @@ class _SignupScreenState extends State<SignupScreen> {
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _acceptedTerms = false;
+
+  // Account exists, but its identity document still needs uploading.
   bool _registrationUploadPending = false;
+
+  // Signup returned a user without an authenticated session.
   bool _accountCreatedWithoutSession = false;
 
   bool get isArabic =>
@@ -62,12 +66,14 @@ class _SignupScreenState extends State<SignupScreen> {
   void showMessage(String english, String arabic) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(isArabic ? arabic : english),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(isArabic ? arabic : english),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   Future<void> showInformationDialog({
@@ -131,31 +137,6 @@ class _SignupScreenState extends State<SignupScreen> {
     );
   }
 
-  Future<void> showEmailAlreadyRegistered() async {
-    if (!mounted) return;
-
-    await showInformationDialog(
-      titleEnglish: 'Email Already Registered',
-      titleArabic: 'البريد الإلكتروني مسجّل مسبقاً',
-      messageEnglish:
-          'This email address is already registered. Please log in using your existing account.',
-      messageArabic:
-          'هذا البريد الإلكتروني مستخدم مسبقاً. يرجى تسجيل الدخول باستخدام حسابك الحالي.',
-      icon: Icons.email_outlined,
-    );
-
-    if (!mounted) return;
-
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (_) => LoginScreen(
-          initialEmail: emailController.text.trim(),
-        ),
-      ),
-    );
-  }
-
   Future<void> showRegistrationSuccess() async {
     if (!mounted) return;
 
@@ -215,8 +196,24 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   // --------------------------------------------------
-  // ID IMAGE
+  // IMAGE VALIDATION
   // --------------------------------------------------
+
+  String? getImageExtension(String filename) {
+    final parts = filename.toLowerCase().split('.');
+
+    if (parts.length < 2) return null;
+
+    final extension = parts.last;
+
+    if (extension != 'jpg' &&
+        extension != 'jpeg' &&
+        extension != 'png') {
+      return null;
+    }
+
+    return extension;
+  }
 
   bool isValidImage({
     required Uint8List bytes,
@@ -261,11 +258,11 @@ class _SignupScreenState extends State<SignupScreen> {
         maxHeight: 2000,
       );
 
-      if (image == null) return;
+      if (image == null || !mounted) return;
 
-      final extension = image.name.split('.').last.toLowerCase();
+      final extension = getImageExtension(image.name);
 
-      if (!['jpg', 'jpeg', 'png'].contains(extension)) {
+      if (extension == null) {
         showMessage(
           'Please select a JPG or PNG image.',
           'يرجى اختيار صورة بصيغة JPG أو PNG.',
@@ -277,7 +274,7 @@ class _SignupScreenState extends State<SignupScreen> {
 
       if (!mounted) return;
 
-      if (bytes.length > 5 * 1024 * 1024) {
+      if (bytes.isEmpty || bytes.length > maxImageSize) {
         showMessage(
           'Image must be smaller than 5 MB.',
           'يجب ألا يتجاوز حجم الصورة 5 ميغابايت.',
@@ -301,7 +298,7 @@ class _SignupScreenState extends State<SignupScreen> {
         _identityImageBytes = bytes;
       });
     } catch (e) {
-      debugPrint('Image picker error: $e');
+      debugPrint('Image picker failed.');
 
       showMessage(
         'Unable to select image. Please try again.',
@@ -317,34 +314,49 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   // --------------------------------------------------
-  // ID UPLOAD
+  // ID DOCUMENT UPLOAD
   // --------------------------------------------------
 
   Future<void> uploadIdentityImage(String userId) async {
-    if (_identityImage == null || _identityImageBytes == null) {
+    final image = _identityImage;
+    final imageBytes = _identityImageBytes;
+
+    if (image == null || imageBytes == null) {
       throw Exception('Identity image is missing.');
     }
 
-    // Ensure the authenticated account is the owner of this upload.
+    // Confirm that the current authenticated user owns this upload.
     final currentUser = supabase.auth.currentUser;
 
     if (currentUser == null || currentUser.id != userId) {
       throw Exception('Authenticated user does not match upload owner.');
     }
 
-    final extension =
-        _identityImage!.name.split('.').last.toLowerCase();
+    if (imageBytes.isEmpty || imageBytes.length > maxImageSize) {
+      throw Exception('Invalid image size.');
+    }
+
+    final extension = getImageExtension(image.name);
+
+    if (extension == null ||
+        !isValidImage(
+          bytes: imageBytes,
+          extension: extension,
+        )) {
+      throw Exception('Invalid identity image.');
+    }
 
     final contentType =
         extension == 'png' ? 'image/png' : 'image/jpeg';
 
+    // Each user gets a separate folder.
     final storagePath = '$userId/identity.$extension';
 
     await supabase.storage
         .from('identity-documents')
         .uploadBinary(
           storagePath,
-          _identityImageBytes!,
+          imageBytes,
           fileOptions: FileOptions(
             contentType: contentType,
             upsert: true,
@@ -352,101 +364,78 @@ class _SignupScreenState extends State<SignupScreen> {
         );
   }
 
-  Future<void> completeIdentityUpload() async {
-    if (_isSubmitting) return;
+  // --------------------------------------------------
+  // COMPLETE REGISTRATION
+  // --------------------------------------------------
 
+  // This method does NOT change _isSubmitting.
+  // The signup() method controls the submission state.
+  Future<void> completeIdentityUpload() async {
     final userId = _createdUserId;
 
-    if (userId == null) return;
+    if (userId == null) {
+      throw Exception('Created account ID is missing.');
+    }
+
+    final currentUser = supabase.auth.currentUser;
+
+    if (currentUser == null || currentUser.id != userId) {
+      throw Exception('Authenticated session is missing or invalid.');
+    }
+
+    await uploadIdentityImage(userId);
+
+    if (!mounted) return;
 
     setState(() {
-      _isSubmitting = true;
+      _registrationUploadPending = false;
     });
 
+    // The account must remain pending until municipality approval.
+    // Sign out after successfully uploading the document.
     try {
-      await uploadIdentityImage(userId);
-
-      if (!mounted) return;
-
-      _registrationUploadPending = false;
-
-      // Registration has been uploaded. Sign out because
-      // the municipality still needs to approve the account.
-      try {
-        await supabase.auth.signOut();
-      } catch (e) {
-        // Do not report registration failure after a successful upload.
-        // Database and Storage RLS must still protect pending accounts.
-        debugPrint('Sign out after registration error: $e');
-      }
-
-      if (!mounted) return;
-
-      await showRegistrationSuccess();
-    } on StorageException catch (e) {
-      debugPrint('Identity upload error: ${e.message}');
-
-      if (!mounted) return;
-
-      setState(() {
-        _registrationUploadPending = true;
-      });
-
-      showMessage(
-        'Your account was created, but the ID upload failed. Please check your connection and tap Retry ID Upload.',
-        'تم إنشاء حسابك، لكن فشل تحميل صورة الهوية. يرجى التحقق من الاتصال والضغط على إعادة تحميل صورة الهوية.',
-      );
+      await supabase.auth.signOut();
     } catch (e) {
-      debugPrint('Registration upload error: $e');
-
-      if (!mounted) return;
-
-      setState(() {
-        _registrationUploadPending = true;
-      });
-
-      showMessage(
-        'Your account was created, but the upload could not be completed. Please try again.',
-        'تم إنشاء حسابك، لكن تعذر إكمال تحميل الصورة. يرجى المحاولة مجدداً.',
-      );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isSubmitting = false;
-        });
-      }
+      // Database RLS must still prevent unauthorized access.
+      debugPrint('Sign out after registration failed.');
     }
+
+    if (!mounted) return;
+
+    await showRegistrationSuccess();
   }
 
   // --------------------------------------------------
   // ERROR HANDLING
   // --------------------------------------------------
 
-  Future<void> handleSignupError(String message) async {
-    final error = message.toLowerCase();
-
-    debugPrint('Signup authentication error: $message');
-
-    if (error.contains('already registered') ||
-        error.contains('user already exists') ||
-        error.contains('already been registered')) {
-      await showEmailAlreadyRegistered();
-      return;
-    }
-
-    if (error.contains('profiles_phone_unique') ||
-        error.contains('phone_already_registered')) {
-      showMessage(
-        'This phone number is already registered. Please use another phone number.',
-        'رقم الهاتف هذا مسجّل مسبقاً. يرجى استخدام رقم هاتف آخر.',
-      );
-      return;
-    }
-
+  void showGenericSignupError() {
     showMessage(
-      'Unable to create your account. Please check your information and try again.',
-      'تعذر إنشاء حسابك. يرجى التحقق من المعلومات والمحاولة مجدداً.',
+      'Unable to complete registration. Please check your information and try again.',
+      'تعذر إكمال التسجيل. يرجى التحقق من المعلومات والمحاولة مجدداً.',
     );
+  }
+
+  void handleUploadFailure() {
+    final currentUser = supabase.auth.currentUser;
+
+    if (_createdUserId != null &&
+        currentUser != null &&
+        currentUser.id == _createdUserId) {
+      setState(() {
+        _registrationUploadPending = true;
+      });
+
+      showMessage(
+        'Your account was created, but the ID upload failed. Please tap Retry ID Upload.',
+        'تم إنشاء حسابك، لكن فشل تحميل صورة الهوية. يرجى الضغط على إعادة تحميل صورة الهوية.',
+      );
+    } else {
+      showMessage(
+        'The registration could not be completed. Please contact the municipality.',
+        'تعذر إكمال التسجيل. يرجى التواصل مع البلدية.',
+      );
+    }
   }
 
   // --------------------------------------------------
@@ -454,14 +443,45 @@ class _SignupScreenState extends State<SignupScreen> {
   // --------------------------------------------------
 
   Future<void> signup() async {
-    if (_isSubmitting) return;
+    if (_isSubmitting || _isPickingImage) return;
 
-    // If account creation already succeeded but uploading failed,
-    // retry the upload instead of creating another account.
+    // ----------------------------------------------
+    // RETRY EXISTING ACCOUNT'S ID UPLOAD
+    // ----------------------------------------------
+
     if (_registrationUploadPending) {
-      await completeIdentityUpload();
+      setState(() {
+        _isSubmitting = true;
+      });
+
+      try {
+        await completeIdentityUpload();
+      } on StorageException catch (e) {
+        debugPrint('Identity document upload failed: ${e.message}');
+
+        if (mounted) {
+          handleUploadFailure();
+        }
+      } catch (e) {
+        debugPrint('Identity upload could not be completed.');
+
+        if (mounted) {
+          handleUploadFailure();
+        }
+      } finally {
+        if (mounted) {
+          setState(() {
+            _isSubmitting = false;
+          });
+        }
+      }
+
       return;
     }
+
+    // ----------------------------------------------
+    // ACCOUNT CREATED WITHOUT SESSION
+    // ----------------------------------------------
 
     if (_accountCreatedWithoutSession) {
       showMessage(
@@ -470,6 +490,10 @@ class _SignupScreenState extends State<SignupScreen> {
       );
       return;
     }
+
+    // ----------------------------------------------
+    // VALIDATE FORM
+    // ----------------------------------------------
 
     if (!_formKey.currentState!.validate()) return;
 
@@ -500,13 +524,17 @@ class _SignupScreenState extends State<SignupScreen> {
       return;
     }
 
+    // ----------------------------------------------
+    // CREATE ACCOUNT
+    // ----------------------------------------------
+
     setState(() {
       _isSubmitting = true;
     });
 
     try {
       final response = await supabase.auth.signUp(
-        email: emailController.text.trim(),
+        email: emailController.text.trim().toLowerCase(),
         password: passwordController.text,
         data: {
           'full_name': nameController.text.trim(),
@@ -522,8 +550,8 @@ class _SignupScreenState extends State<SignupScreen> {
 
       _createdUserId = user.id;
 
-      // Email confirmation is disabled in this project.
-      // Normally, signUp should return an authenticated session.
+      // This flow expects email confirmation to be disabled.
+      // Without a session, the app cannot upload the private ID document.
       if (response.session == null) {
         if (!mounted) return;
 
@@ -533,58 +561,45 @@ class _SignupScreenState extends State<SignupScreen> {
 
         showMessage(
           'Your account was created, but no authenticated session was returned. Please contact the municipality to complete registration.',
-          'تم إنشاء حسابك، لكن لم يتم إنشاء جلسة تسجيل دخول. يرجى التواصل مع البلدية لإكمال التسجيل.',
+          'تم إنشاء حسابك، لكن لم يتم إنشاء جلسة مصادقة. يرجى التواصل مع البلدية لإكمال التسجيل.',
         );
 
         return;
       }
 
-      // Upload the identity document using the authenticated session.
+      // --------------------------------------------
+      // UPLOAD ID DOCUMENT
+      // --------------------------------------------
+
       await completeIdentityUpload();
     } on AuthException catch (e) {
-      await handleSignupError(e.message);
-    } on StorageException catch (e) {
-      debugPrint('Supabase Storage error: ${e.message}');
+      // Do not reveal whether an email address exists.
+      debugPrint('Signup authentication failed: ${e.message}');
 
       if (!mounted) return;
 
-      // The account may already exist. Preserve its session
-      // and allow the citizen to retry the document upload.
+      showGenericSignupError();
+    } on StorageException catch (e) {
+      debugPrint('Identity document upload failed: ${e.message}');
+
+      if (!mounted) return;
+
+      handleUploadFailure();
+    } catch (e) {
+      debugPrint('Signup could not be completed.');
+
+      if (!mounted) return;
+
+      // If the account exists and the session is still active,
+      // allow the user to retry the document upload.
       final currentUser = supabase.auth.currentUser;
 
-      if (currentUser != null && currentUser.id == _createdUserId) {
-        setState(() {
-          _registrationUploadPending = true;
-        });
-
-        showMessage(
-          'Your account was created, but the ID upload failed. Please tap Retry ID Upload.',
-          'تم إنشاء حسابك، لكن فشل تحميل صورة الهوية. يرجى الضغط على إعادة تحميل صورة الهوية.',
-        );
+      if (_createdUserId != null &&
+          currentUser != null &&
+          currentUser.id == _createdUserId) {
+        handleUploadFailure();
       } else {
-        showMessage(
-          'The ID upload failed. Please contact the municipality.',
-          'فشل تحميل صورة الهوية. يرجى التواصل مع البلدية.',
-        );
-      }
-    } catch (e) {
-      debugPrint('Signup error: $e');
-
-      if (!mounted) return;
-
-      final error = e.toString().toLowerCase();
-
-      if (error.contains('profiles_phone_unique') ||
-          error.contains('phone_already_registered')) {
-        showMessage(
-          'This phone number is already registered. Please use another phone number.',
-          'رقم الهاتف هذا مسجّل مسبقاً. يرجى استخدام رقم هاتف آخر.',
-        );
-      } else {
-        showMessage(
-          'Something went wrong. Please try again.',
-          'حدث خطأ ما. يرجى المحاولة مجدداً.',
-        );
+        showGenericSignupError();
       }
     } finally {
       if (mounted) {
@@ -637,12 +652,19 @@ class _SignupScreenState extends State<SignupScreen> {
               ? TextInputType.emailAddress
               : isPhone
                   ? TextInputType.phone
-                  : TextInputType.text,
+                  : isPassword || isConfirmPassword
+                      ? TextInputType.visiblePassword
+                      : TextInputType.text,
+          textCapitalization:
+              isEmail || isPassword || isPhone
+                  ? TextCapitalization.none
+                  : TextCapitalization.words,
           textDirection: forceLtr
               ? TextDirection.ltr
               : (isArabic ? TextDirection.rtl : TextDirection.ltr),
           textAlign: forceLtr ? TextAlign.left : TextAlign.start,
           autocorrect: !isEmail && !isPassword && !isPhone,
+          enableSuggestions: !isPassword && !isConfirmPassword,
           decoration: InputDecoration(
             labelText: label,
             hintText: isPhone ? '+961 03 123 456' : null,
@@ -692,6 +714,16 @@ class _SignupScreenState extends State<SignupScreen> {
               return isArabic
                   ? 'هذا الحقل مطلوب'
                   : 'This field is required';
+            }
+
+            if (!isEmail &&
+                !isPhone &&
+                !isPassword &&
+                !isConfirmPassword &&
+                value.trim().length < 2) {
+              return isArabic
+                  ? 'يرجى إدخال الاسم الكامل'
+                  : 'Please enter your full name';
             }
 
             if (isEmail &&
@@ -757,7 +789,9 @@ class _SignupScreenState extends State<SignupScreen> {
         ),
         const SizedBox(height: 12),
         InkWell(
-          onTap: _isSubmitting || _registrationUploadPending
+          onTap: _isSubmitting ||
+                  _isPickingImage ||
+                  _registrationUploadPending
               ? null
               : pickIdentityImage,
           borderRadius: BorderRadius.circular(16),
@@ -815,6 +849,7 @@ class _SignupScreenState extends State<SignupScreen> {
                               height: 180,
                               width: double.infinity,
                               fit: BoxFit.contain,
+                              cacheWidth: 1200,
                             ),
                           ),
                           const SizedBox(height: 10),
@@ -1044,11 +1079,10 @@ class _SignupScreenState extends State<SignupScreen> {
                 SizedBox(
                   height: 55,
                   child: ElevatedButton(
-                    onPressed: _isSubmitting
+                    onPressed: _isSubmitting ||
+                            _accountCreatedWithoutSession
                         ? null
-                        : _accountCreatedWithoutSession
-                            ? null
-                            : signup,
+                        : signup,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: primaryColor,
                       foregroundColor: Colors.white,
