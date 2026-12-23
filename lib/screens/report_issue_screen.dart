@@ -1,49 +1,90 @@
 
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class ReportIssueScreen extends StatefulWidget {
   const ReportIssueScreen({super.key});
 
   @override
-  State<ReportIssueScreen> createState() =>
-      _ReportIssueScreenState();
+  State<ReportIssueScreen> createState() => _ReportIssueScreenState();
 }
 
 class _ReportIssueScreenState extends State<ReportIssueScreen> {
   static const Color primaryColor = Color(0xFF014A46);
   static const Color backgroundColor = Color(0xFFE6F4EE);
 
+  static const int maxPhotos = 4;
+
+  // Approximate center of Kfardenis (Kfar Danis), Rashaya.
+  static const LatLng villageCenter = LatLng(33.54917, 35.85306);
+
+  // Approximate rectangular area. Replace with the official
+  // village boundary when its coordinates are available.
+  static final LatLngBounds villageBounds = LatLngBounds(
+    const LatLng(33.537, 35.839),
+    const LatLng(33.562, 35.867),
+  );
+
+  // Map tile URLs.
+  static const String satelliteUrl =
+      'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+
+  static const String streetUrl =
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
   final TextEditingController _descriptionController =
       TextEditingController();
+
+  final ImagePicker _imagePicker = ImagePicker();
+
+  final SupabaseClient _supabase = Supabase.instance.client;
+
+  final MapController _mapController = MapController();
 
   String? selectedCategory;
   bool includeLocation = false;
 
-  // Temporary photo selection state.
-  // Connect this to an image picker later.
-  bool hasPhoto = false;
+  // Satellite view is the default.
+  bool isSatelliteView = true;
+
+  final List<XFile> selectedImages = [];
+  final List<Uint8List> selectedImageBytesList = [];
+
+  LatLng? selectedLocation;
+
+  bool isSubmitting = false;
+
+  bool get hasPhoto => selectedImages.isNotEmpty;
+
+  bool get canAddMorePhotos =>
+      selectedImages.length < maxPhotos;
 
   bool get isArabic =>
       Localizations.localeOf(context).languageCode == 'ar';
 
   List<Map<String, dynamic>> get categories => [
         {
-          'value': 'Water Leak',
+          'value': 'water',
           'label': isArabic ? 'تسرّب مياه' : 'Water Leak',
           'icon': Icons.water_drop_rounded,
         },
         {
-          'value': 'Garbage',
+          'value': 'garbage',
           'label': isArabic ? 'نفايات' : 'Garbage',
           'icon': Icons.delete_rounded,
         },
         {
-          'value': 'Roads',
+          'value': 'roads',
           'label': isArabic ? 'الطرقات' : 'Roads',
           'icon': Icons.add_road_rounded,
         },
         {
-          'value': 'Other',
+          'value': 'other',
           'label': isArabic ? 'أخرى' : 'Other',
           'icon': Icons.more_horiz_rounded,
         },
@@ -55,60 +96,251 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
     super.dispose();
   }
 
-  // Submit complaint validation
-  void submitReport() {
-    if (selectedCategory == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isArabic
-                ? 'يرجى اختيار فئة الشكوى'
-                : 'Please select an issue category',
-          ),
-        ),
+  void showMessage(String english, String arabic) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(isArabic ? arabic : english),
+      ),
+    );
+  }
+
+  // Select multiple images.
+  Future<void> pickImages() async {
+    final int remainingSlots =
+        maxPhotos - selectedImages.length;
+
+    if (remainingSlots <= 0) return;
+
+    try {
+      final List<XFile> images =
+          await _imagePicker.pickMultiImage(
+        imageQuality: 80,
+        maxWidth: 1600,
+      );
+
+      if (images.isEmpty) return;
+
+      final List<XFile> imagesToAdd =
+          images.take(remainingSlots).toList();
+
+      final List<Uint8List> bytesToAdd = [];
+
+      for (final image in imagesToAdd) {
+        bytesToAdd.add(await image.readAsBytes());
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        selectedImages.addAll(imagesToAdd);
+        selectedImageBytesList.addAll(bytesToAdd);
+      });
+
+      if (images.length > remainingSlots) {
+        showMessage(
+          'You can add a maximum of 4 photos',
+          'يمكنك إضافة 4 صور كحد أقصى',
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      showMessage(
+        'Could not select photos',
+        'تعذّر اختيار الصور',
+      );
+
+      debugPrint('Image selection error: $e');
+    }
+  }
+
+  void removeImage(int index) {
+    setState(() {
+      selectedImages.removeAt(index);
+      selectedImageBytesList.removeAt(index);
+    });
+  }
+
+  // Accept only points inside the approximate village rectangle.
+  void selectMapLocation(TapPosition tapPosition, LatLng point) {
+    if (!villageBounds.contains(point)) {
+      showMessage(
+        'Please select a location inside Kfardenis village.',
+        'يرجى اختيار موقع داخل بلدة كفردينس.',
       );
       return;
     }
 
-    if (!hasPhoto) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isArabic
-                ? 'يرجى إضافة صورة للمشكلة'
-                : 'Please add a photo of the issue',
-          ),
-        ),
+    setState(() {
+      selectedLocation = point;
+    });
+  }
+
+  // Switch between satellite and street map.
+  void changeMapView(bool satellite) {
+    setState(() {
+      isSatelliteView = satellite;
+    });
+  }
+
+  // Submit complaint to Supabase.
+  Future<void> submitReport() async {
+    if (selectedCategory == null) {
+      showMessage(
+        'Please select an issue category',
+        'يرجى اختيار فئة الشكوى',
+      );
+      return;
+    }
+
+    if (selectedImages.isEmpty) {
+      showMessage(
+        'Please add at least one photo of the issue',
+        'يرجى إضافة صورة واحدة على الأقل للمشكلة',
       );
       return;
     }
 
     if (_descriptionController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isArabic
-                ? 'يرجى كتابة تفاصيل الشكوى'
-                : 'Please describe the issue',
-          ),
-        ),
+      showMessage(
+        'Please describe the issue',
+        'يرجى كتابة تفاصيل الشكوى',
       );
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          isArabic
-              ? 'تم تجهيز شكواك بنجاح'
-              : 'Your complaint has been prepared successfully',
+    if (includeLocation && selectedLocation == null) {
+      showMessage(
+        'Please tap the map to select the issue location.',
+        'يرجى الضغط على الخريطة لتحديد موقع المشكلة.',
+      );
+      return;
+    }
+
+    final user = _supabase.auth.currentUser;
+
+    if (user == null) {
+      showMessage(
+        'Please log in first',
+        'يرجى تسجيل الدخول أولاً',
+      );
+      return;
+    }
+
+    setState(() {
+      isSubmitting = true;
+    });
+
+    final List<String> uploadedPhotoPaths = [];
+
+    try {
+      // 1. Upload photos to Supabase Storage.
+      for (int i = 0; i < selectedImages.length; i++) {
+        final XFile image = selectedImages[i];
+        final Uint8List imageBytes =
+            selectedImageBytesList[i];
+
+        final String extension =
+            image.name.contains('.')
+                ? image.name.split('.').last.toLowerCase()
+                : 'jpg';
+
+        final String contentType = switch (extension) {
+          'png' => 'image/png',
+          'webp' => 'image/webp',
+          'gif' => 'image/gif',
+          'jpg' || 'jpeg' => 'image/jpeg',
+          _ => 'image/jpeg',
+        };
+
+        final String photoPath =
+            '${user.id}/${DateTime.now().microsecondsSinceEpoch}_$i.$extension';
+
+        await _supabase.storage
+            .from('report-photos')
+            .uploadBinary(
+              photoPath,
+              imageBytes,
+              fileOptions: FileOptions(
+                contentType: contentType,
+              ),
+            );
+
+        uploadedPhotoPaths.add(photoPath);
+      }
+
+      // 2. Insert complaint and optional coordinates.
+      await _supabase.from('reports').insert({
+        'user_id': user.id,
+        'category': selectedCategory,
+        'description': _descriptionController.text.trim(),
+        'photo_urls': uploadedPhotoPaths,
+        'status': 'pending',
+        'latitude':
+            includeLocation ? selectedLocation!.latitude : null,
+        'longitude':
+            includeLocation ? selectedLocation!.longitude : null,
+      });
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isArabic
+                ? 'تم إرسال شكواك بنجاح'
+                : 'Your complaint was submitted successfully',
+          ),
+          backgroundColor: primaryColor,
         ),
-        backgroundColor: primaryColor,
-      ),
-    );
+      );
+
+      // 3. Reset form.
+      setState(() {
+        selectedCategory = null;
+        selectedImages.clear();
+        selectedImageBytesList.clear();
+        includeLocation = false;
+        selectedLocation = null;
+        _descriptionController.clear();
+      });
+    } catch (e) {
+      debugPrint('SUBMIT COMPLAINT ERROR: $e');
+
+      // Remove uploaded photos if submission fails.
+      if (uploadedPhotoPaths.isNotEmpty) {
+        try {
+          await _supabase.storage
+              .from('report-photos')
+              .remove(uploadedPhotoPaths);
+        } catch (cleanupError) {
+          debugPrint('PHOTO CLEANUP ERROR: $cleanupError');
+        }
+      }
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Error: $e',
+            maxLines: 6,
+            overflow: TextOverflow.ellipsis,
+          ),
+          backgroundColor: Colors.red.shade800,
+          duration: const Duration(seconds: 10),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isSubmitting = false;
+        });
+      }
+    }
   }
 
-  // Section heading
+  // Section heading.
   Widget buildSectionTitle(String title, {String? subtitle}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -135,13 +367,14 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
     );
   }
 
-  // Category selection
+  // Category selection.
   Widget buildCategorySelection() {
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemCount: categories.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+      gridDelegate:
+          const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
         mainAxisSpacing: 11,
         crossAxisSpacing: 11,
@@ -149,14 +382,17 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
       ),
       itemBuilder: (context, index) {
         final category = categories[index];
-        final isSelected = selectedCategory == category['value'];
+        final isSelected =
+            selectedCategory == category['value'];
 
         return InkWell(
-          onTap: () {
-            setState(() {
-              selectedCategory = category['value'];
-            });
-          },
+          onTap: isSubmitting
+              ? null
+              : () {
+                  setState(() {
+                    selectedCategory = category['value'];
+                  });
+                },
           borderRadius: BorderRadius.circular(14),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -182,7 +418,9 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   child: Text(
                     category['label'],
                     style: TextStyle(
-                      color: isSelected ? Colors.white : primaryColor,
+                      color: isSelected
+                          ? Colors.white
+                          : primaryColor,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
@@ -202,7 +440,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
     );
   }
 
-  // Photo upload section
+  // Photo upload section.
   Widget buildPhotoSection() {
     return Container(
       width: double.infinity,
@@ -216,18 +454,93 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
       ),
       child: Column(
         children: [
-          Icon(
-            hasPhoto
-                ? Icons.check_circle_rounded
-                : Icons.cloud_upload_outlined,
-            size: 35,
-            color: primaryColor.withValues(alpha: 0.7),
-          ),
+          if (hasPhoto) ...[
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: selectedImageBytesList.length,
+              gridDelegate:
+                  const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                childAspectRatio: 1.15,
+              ),
+              itemBuilder: (context, index) {
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.memory(
+                        selectedImageBytesList[index],
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Material(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          onTap: isSubmitting
+                              ? null
+                              : () => removeImage(index),
+                          customBorder: const CircleBorder(),
+                          child: const Padding(
+                            padding: EdgeInsets.all(6),
+                            child: Icon(
+                              Icons.close_rounded,
+                              color: Colors.white,
+                              size: 17,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      bottom: 6,
+                      left: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          '${index + 1}/$maxPhotos',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ] else ...[
+            Icon(
+              Icons.cloud_upload_outlined,
+              size: 35,
+              color: primaryColor.withValues(alpha: 0.7),
+            ),
+          ],
           const SizedBox(height: 9),
           Text(
-            isArabic
-                ? 'أضف صورة للمشكلة'
-                : 'Add a photo of the issue',
+            hasPhoto
+                ? (isArabic
+                    ? 'تم اختيار ${selectedImages.length} من 4 صور'
+                    : '${selectedImages.length} of 4 photos selected')
+                : (isArabic
+                    ? 'أضف صوراً للمشكلة'
+                    : 'Add photos of the issue'),
             style: const TextStyle(
               color: primaryColor,
               fontSize: 13,
@@ -237,45 +550,44 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
           const SizedBox(height: 5),
           Text(
             isArabic
-                ? 'الصورة مطلوبة لمراجعة الشكوى'
-                : 'A photo is required to review your complaint',
+                ? 'يمكنك إضافة صورة واحدة على الأقل، وبحد أقصى 4 صور'
+                : 'Add at least 1 photo and up to 4 photos',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: primaryColor.withValues(alpha: 0.55),
               fontSize: 11,
             ),
           ),
-          const SizedBox(height: 14),
-          OutlinedButton.icon(
-            onPressed: () {
-              // Temporary placeholder until image picker is connected.
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    isArabic
-                        ? 'سيتم تفعيل اختيار الصور قريباً'
-                        : 'Photo selection will be connected soon',
-                  ),
+          if (canAddMorePhotos) ...[
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: isSubmitting ? null : pickImages,
+              icon: const Icon(
+                Icons.add_a_photo_rounded,
+                size: 18,
+              ),
+              label: Text(
+                isArabic
+                    ? (hasPhoto ? 'إضافة صور أخرى' : 'إضافة صور')
+                    : (hasPhoto ? 'Add More Photos' : 'Add Photos'),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: primaryColor,
+                side: const BorderSide(color: primaryColor),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(11),
                 ),
-              );
-            },
-            icon: const Icon(Icons.add_a_photo_rounded, size: 18),
-            label: Text(isArabic ? 'إضافة صورة' : 'Add Photo'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: primaryColor,
-              side: const BorderSide(color: primaryColor),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(11),
               ),
             ),
-          ),
-          if (hasPhoto) ...[
-            const SizedBox(height: 8),
+          ] else ...[
+            const SizedBox(height: 12),
             Text(
-              isArabic ? 'تمت إضافة الصورة' : 'Photo added',
+              isArabic
+                  ? 'وصلت إلى الحد الأقصى: 4 صور'
+                  : 'Maximum of 4 photos reached',
               style: const TextStyle(
                 color: primaryColor,
-                fontSize: 12,
+                fontSize: 11,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -285,7 +597,84 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
     );
   }
 
-  // Optional location section
+  // Satellite / street map selector.
+  Widget buildMapTypeSelector() {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _mapTypeButton(
+              label: isArabic ? 'قمر صناعي' : 'Satellite',
+              icon: Icons.satellite_alt_rounded,
+              selected: isSatelliteView,
+              onTap: () => changeMapView(true),
+            ),
+          ),
+          const SizedBox(width: 5),
+          Expanded(
+            child: _mapTypeButton(
+              label: isArabic ? 'خريطة الشوارع' : 'Street Map',
+              icon: Icons.map_rounded,
+              selected: !isSatelliteView,
+              onTap: () => changeMapView(false),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _mapTypeButton({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: isSubmitting ? null : onTap,
+      borderRadius: BorderRadius.circular(9),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(
+          vertical: 10,
+          horizontal: 7,
+        ),
+        decoration: BoxDecoration(
+          color: selected ? primaryColor : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 17,
+              color: selected ? Colors.white : primaryColor,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: selected ? Colors.white : primaryColor,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Interactive location section.
   Widget buildLocationSection() {
     return Container(
       padding: const EdgeInsets.all(15),
@@ -327,123 +716,226 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
               Switch(
                 value: includeLocation,
                 activeThumbColor: primaryColor,
-                onChanged: (value) {
-                  setState(() {
-                    includeLocation = value;
-                  });
-                },
+                onChanged: isSubmitting
+                    ? null
+                    : (value) {
+                        setState(() {
+                          includeLocation = value;
+
+                          if (!value) {
+                            selectedLocation = null;
+                          }
+                        });
+                      },
               ),
             ],
           ),
+
           if (includeLocation) ...[
             const SizedBox(height: 10),
-            Container(
-              height: 155,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: const Color(0xFFDCEAE3),
-                borderRadius: BorderRadius.circular(13),
+
+            Text(
+              isArabic
+                  ? 'اختر نوع الخريطة، ثم اضغط على موقع المشكلة داخل كفردينس.'
+                  : 'Choose a map type, then tap the issue location inside Kfardenis.',
+              style: TextStyle(
+                color: primaryColor.withValues(alpha: 0.7),
+                fontSize: 12,
+                height: 1.5,
               ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Positioned(
-                    top: 25,
-                    left: 25,
-                    child: Container(
-                      width: 100,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.8),
-                        borderRadius: BorderRadius.circular(10),
+            ),
+
+            const SizedBox(height: 12),
+
+            // Satellite / street map toggle.
+            buildMapTypeSelector(),
+
+            const SizedBox(height: 12),
+
+            // Map.
+            ClipRRect(
+              borderRadius: BorderRadius.circular(13),
+              child: SizedBox(
+                height: 260,
+                width: double.infinity,
+                child: FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(
+                    initialCenter: villageCenter,
+                    initialZoom: 15,
+                    minZoom: 13,
+                    maxZoom: 19,
+                    cameraConstraint:
+                        CameraConstraint.containCenter(
+                      bounds: villageBounds,
+                    ),
+                    onTap: selectMapLocation,
+                  ),
+                  children: [
+                    // Satellite or street tiles.
+                    TileLayer(
+                      key: ValueKey(isSatelliteView),
+                      urlTemplate: isSatelliteView
+                          ? satelliteUrl
+                          : streetUrl,
+                      userAgentPackageName:
+                          'com.example.municipality_app',
+                      maxZoom: 19,
+                    ),
+
+                    // Selected location marker.
+                    if (selectedLocation != null)
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: selectedLocation!,
+                            width: 45,
+                            height: 50,
+                            alignment: Alignment.topCenter,
+                            child: const Icon(
+                              Icons.location_pin,
+                              color: Colors.red,
+                              size: 45,
+                            ),
+                          ),
+                        ],
+                      ),
+
+                    // Correct map attribution.
+                    RichAttributionWidget(
+                      attributions: [
+                        if (isSatelliteView)
+                          const TextSourceAttribution(
+                            'Tiles © Esri',
+                          )
+                        else
+                          const TextSourceAttribution(
+                            '© OpenStreetMap contributors',
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            // Selected coordinates.
+            if (selectedLocation != null) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: backgroundColor,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.check_circle_rounded,
+                      color: primaryColor,
+                      size: 19,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isArabic
+                                ? 'تم تحديد الموقع'
+                                : 'Location selected',
+                            style: const TextStyle(
+                              color: primaryColor,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${selectedLocation!.latitude.toStringAsFixed(6)}, '
+                            '${selectedLocation!.longitude.toStringAsFixed(6)}',
+                            style: TextStyle(
+                              color: primaryColor.withValues(alpha: 0.75),
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  Positioned(
-                    bottom: 35,
-                    right: 15,
-                    child: Container(
-                      width: 130,
-                      height: 9,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.8),
-                        borderRadius: BorderRadius.circular(10),
+                    IconButton(
+                      onPressed: isSubmitting
+                          ? null
+                          : () {
+                              setState(() {
+                                selectedLocation = null;
+                              });
+                            },
+                      tooltip: isArabic
+                          ? 'إزالة الموقع'
+                          : 'Remove location',
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: primaryColor,
+                        size: 19,
                       ),
                     ),
-                  ),
-                  Positioned(
-                    top: 20,
-                    right: 35,
-                    child: Icon(
-                      Icons.park_rounded,
-                      color: primaryColor.withValues(alpha: 0.2),
-                      size: 30,
+                  ],
+                ),
+              ),
+            ] else ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF7E6),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.touch_app_rounded,
+                      color: Color(0xFF9A6B16),
+                      size: 19,
                     ),
-                  ),
-                  const Icon(
-                    Icons.location_on_rounded,
-                    color: primaryColor,
-                    size: 42,
-                  ),
-                  Positioned(
-                    bottom: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
+                    const SizedBox(width: 8),
+                    Expanded(
                       child: Text(
                         isArabic
-                            ? 'اضغط لتحديد الموقع'
-                            : 'Tap to select location',
+                            ? 'اضغط على الخريطة لوضع علامة على موقع المشكلة.'
+                            : 'Tap the map to place a marker at the issue location.',
                         style: const TextStyle(
-                          color: primaryColor,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF805B19),
+                          fontSize: 11,
+                          height: 1.5,
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        isArabic
-                            ? 'سيتم تفعيل تحديد الموقع على الخريطة قريباً'
-                            : 'Map location selection will be available soon',
-                      ),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.map_outlined, size: 18),
-                label: Text(
-                  isArabic ? 'اختيار الموقع على الخريطة' : 'Choose on Map',
-                ),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: primaryColor,
-                  side: BorderSide(
-                    color: primaryColor.withValues(alpha: 0.3),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                ),
+            ],
+
+            const SizedBox(height: 8),
+
+            Text(
+              isArabic
+                  ? 'يمكنك تحريك الخريطة وتكبيرها لتحديد الموقع بدقة.'
+                  : 'Move and zoom the map to select the location accurately.',
+              style: TextStyle(
+                color: primaryColor.withValues(alpha: 0.55),
+                fontSize: 10,
+                height: 1.5,
               ),
             ),
           ] else ...[
             Padding(
-              padding: const EdgeInsets.only(left: 30, bottom: 4),
+              padding: const EdgeInsets.only(
+                left: 30,
+                bottom: 4,
+              ),
               child: Text(
                 isArabic
                     ? 'يمكنك إضافة موقع المشكلة لمساعدة البلدية في الوصول إليها.'
@@ -461,7 +953,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
     );
   }
 
-  // Description field
+  // Description field.
   Widget buildDescriptionField() {
     return TextField(
       controller: _descriptionController,
@@ -506,7 +998,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
     );
   }
 
-  // What happens next section
+  // What happens next section.
   Widget buildNextStepsCard() {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -531,7 +1023,9 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  isArabic ? 'ماذا يحدث بعد ذلك؟' : 'What happens next?',
+                  isArabic
+                      ? 'ماذا يحدث بعد ذلك؟'
+                      : 'What happens next?',
                   style: const TextStyle(
                     color: primaryColor,
                     fontSize: 14,
@@ -567,7 +1061,6 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Page title
               Text(
                 isArabic ? 'تقديم شكوى' : 'Report an Issue',
                 style: const TextStyle(
@@ -576,9 +1069,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-
               const SizedBox(height: 7),
-
               Text(
                 isArabic
                     ? 'ساعدنا في الحفاظ على بلدتنا نظيفة وآمنة. أخبرنا عن أي مشكلة تحتاج إلى اهتمام البلدية.'
@@ -589,100 +1080,107 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   height: 1.6,
                 ),
               ),
-
               const SizedBox(height: 27),
 
-              // 1. Category - Required
+              // 1. Category.
               buildSectionTitle(
-                isArabic ? '1. فئة المشكلة *' : '1. Issue Category *',
+                isArabic
+                    ? '1. فئة المشكلة *'
+                    : '1. Issue Category *',
                 subtitle: isArabic
                     ? 'اختر الفئة التي تصف المشكلة'
                     : 'Select the category that best describes the issue',
               ),
-
               const SizedBox(height: 13),
-
               buildCategorySelection(),
-
               const SizedBox(height: 25),
 
-              // 2. Photos - Required
+              // 2. Photos.
               buildSectionTitle(
-                isArabic ? '2. إضافة صورة *' : '2. Upload Photo *',
+                isArabic
+                    ? '2. إضافة الصور *'
+                    : '2. Upload Photos *',
                 subtitle: isArabic
-                    ? 'أضف صورة توضح المشكلة'
-                    : 'Attach a photo showing the issue',
+                    ? 'أضف صورة واحدة على الأقل (4 صور كحد أقصى)'
+                    : 'Attach at least one photo (maximum 4 photos)',
               ),
-
               const SizedBox(height: 13),
-
               buildPhotoSection(),
-
               const SizedBox(height: 25),
 
-              // 3. Location - Optional
+              // 3. Location.
               buildSectionTitle(
-                isArabic ? '3. موقع المشكلة' : '3. Issue Location',
+                isArabic
+                    ? '3. موقع المشكلة'
+                    : '3. Issue Location',
                 subtitle: isArabic
                     ? 'اختياري - يمكنك تحديد موقع المشكلة على الخريطة'
                     : 'Optional - You can mark the issue on the map',
               ),
-
               const SizedBox(height: 13),
-
               buildLocationSection(),
-
               const SizedBox(height: 25),
 
-              // 4. Description - Required
+              // 4. Description.
               buildSectionTitle(
-                isArabic ? '4. تفاصيل الشكوى *' : '4. Complaint Details *',
+                isArabic
+                    ? '4. تفاصيل الشكوى *'
+                    : '4. Complaint Details *',
                 subtitle: isArabic
                     ? 'أخبرنا بما حدث'
                     : 'Tell us what happened',
               ),
-
               const SizedBox(height: 13),
-
               buildDescriptionField(),
-
               const SizedBox(height: 25),
 
               buildNextStepsCard(),
-
               const SizedBox(height: 25),
 
-              // Submit button
+              // Submit button.
               SizedBox(
                 width: double.infinity,
                 height: 55,
                 child: ElevatedButton(
-                  onPressed: submitReport,
+                  onPressed: isSubmitting ? null : submitReport,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: primaryColor,
                     foregroundColor: Colors.white,
+                    disabledBackgroundColor:
+                        primaryColor.withValues(alpha: 0.6),
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(15),
                     ),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(
-                        Icons.send_rounded,
-                        size: 19,
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        isArabic ? 'إرسال الشكوى' : 'Submit Complaint',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
+                  child: isSubmitting
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              Icons.send_rounded,
+                              size: 19,
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              isArabic
+                                  ? 'إرسال الشكوى'
+                                  : 'Submit Complaint',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
                 ),
               ),
             ],
